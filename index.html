@@ -1589,6 +1589,11 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   var MOUV_DEFAULT_URL = 'https://anaisfittraining-afk.github.io/co-naitre-en-mouvement/reservation.html';
   var MOUV_INFO = null;    // { active, url } posé par le tableau de bord (epanouissement/<code>/mouvement)
   var FOYER_INFO = null;   // { active, code, url } posé par le tableau de bord (epanouissement/<code>/foyer)
+  // ── Challenge 21 jours : un seul lien (celui de Mon espace) ouvre aussi co-NAÎTRE son foyer et co-NAÎTRE en mouvement.
+  // L'accès « conaitre » du challenge (epanouissement_global/avent2026/essais/<essai_…>) porte les identifiants des 2 autres accès. ──
+  var CH_INFO = null;
+  function chFoyerInfo() { return CH_INFO ? { active: true, url: 'https://anaisfittraining-afk.github.io/Cooperation-familiale/?client=' + encodeURIComponent(CH_INFO.foyer) } : null; }
+  function chMouvInfo() { return CH_INFO ? { active: true, adherente: true, url: MOUV_DEFAULT_URL + '?code=' + encodeURIComponent(CH_INFO.mouvement) } : null; }
   var TYPE_INFO = null;    // { id } posé par le tableau de bord (epanouissement/<code>/type) : 'complete' | 'reduit' | 'appli' | …
   function bilanSlotNextDate(slot) {
     if (!slot || slot.weekday == null || !slot.time) return null;
@@ -2262,7 +2267,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         if (activeViewP && activeViewP.id === 'view-programme') renderProgramme();
       });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/mouvement').on('value', function(snap) {
-        MOUV_INFO = snap.val() || null;
+        MOUV_INFO = snap.val() || chMouvInfo();
         if (MOUV_INFO && MOUV_INFO.adherente) { MOUV_INFO.active = true; if (!MOUV_INFO.url) MOUV_INFO.url = MOUV_DEFAULT_URL; }
         try { var avm = document.querySelector('.view.active'); if (avm && (avm.id === 'view-accueil' || avm.id === 'view-replays' || avm.id === 'view-extension')) { if (avm.id === 'view-accueil') renderAccueil(); else if (avm.id === 'view-replays') renderReplays(); else renderExtension(); } else if (avm && avm.id === 'view-monespace') renderMonEspace(); } catch (em) {}
       });
@@ -2270,8 +2275,14 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         TYPE_INFO = snap.val() || null;
         try { var avt = document.querySelector('.view.active'); if (avt && avt.id === 'view-accueil') renderAccueil(); } catch (et) {}
       });
+      if (/^essai_/.test(CLIENT_CODE)) fbDB.ref('epanouissement_global/avent2026/essais/' + CLIENT_CODE).on('value', function(snap) {
+        var v = snap.val();
+        CH_INFO = (v && v.src === 'challenge' && v.foyer && v.mouvement) ? v : null;
+        if (CH_INFO) { if (!FOYER_INFO) FOYER_INFO = chFoyerInfo(); if (!MOUV_INFO) MOUV_INFO = chMouvInfo(); }
+        try { var avc = document.querySelector('.view.active'); if (avc && avc.id === 'view-accueil') renderAccueil(); else if (avc && avc.id === 'view-alimentation') renderAlimentation(); else if (avc && avc.id === 'view-extension') renderExtension(); } catch (ec) {}
+      });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/foyer').on('value', function(snap) {
-        FOYER_INFO = snap.val() || null;
+        FOYER_INFO = snap.val() || chFoyerInfo();
         try { var avf = document.querySelector('.view.active'); if (avf && avf.id === 'view-alimentation') renderAlimentation(); } catch (ef) {}
       });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/programme_alimentaire').on('value', function(snap) {
@@ -2701,6 +2712,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       }
       accLsSet(ACC_FAIL_KEY, { n: 0, until: 0 });
       accLsSet(ACC_TRUST_KEY, { h: h, client: e.client, at: Date.now() });
+      try { if (e.email) localStorage.setItem('mep_acc_email', String(e.email)); } catch (x) {}
       if (e.client !== CLIENT_CODE) {
         try { var u = new URL(window.location.href); u.searchParams.delete('preview'); u.searchParams.set('client', e.client); window.location.replace(u.toString()); return; } catch (x) {}
       }
@@ -6266,9 +6278,18 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   function mouvLocked() { return mouvGateOn() && !MOUV_INFO.active; }
   // Les clientes de l'extension arrivent sur co-NAÎTRE en mouvement en « mode live » : seulement les dates de
   // Pilates live et les replays. Les adhérentes de l'association gardent l'accès complet.
+  // Adhérente : on passe son e-mail après le # (jamais envoyé à un serveur) pour que co-NAÎTRE en mouvement la reconnaisse tout seul.
+  function mouvEmailHash() {
+    try {
+      var e = String((getIdentity() || {}).email || localStorage.getItem('mep_acc_email') || '').trim().toLowerCase();
+      return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? '#e=' + encodeURIComponent(e) : '';
+    } catch (x) { return ''; }
+  }
   function mouvOpenUrl() {
     var base = (MOUV_INFO && MOUV_INFO.url) || MOUV_DEFAULT_URL;
-    if (MOUV_INFO && MOUV_INFO.adherente) return base + (base.indexOf('?') < 0 ? '?' : '&') + 'from=conaitre';
+    // Fiche adhérente liée par Anaïs : on ouvre directement SA fiche (code), sans dépendre de l'e-mail
+    if (MOUV_INFO && MOUV_INFO.adherente && MOUV_INFO.resaCode) return base + (base.indexOf('?') < 0 ? '?' : '&') + 'code=' + encodeURIComponent(MOUV_INFO.resaCode) + '&from=conaitre';
+    if (MOUV_INFO && MOUV_INFO.adherente) return base + (base.indexOf('?') < 0 ? '?' : '&') + 'from=conaitre' + mouvEmailHash();
     return base + (base.indexOf('?') < 0 ? '?' : '&') + 'mode=live&from=conaitre';
   }
   function accMouvGo() {
@@ -6348,6 +6369,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   function inscUrl(f) { var b = String(INSC_CFG.base || '').replace(/[?#].*$/, ''); return b + '?f=' + f + '&src=app'; }
   function inscCardHtml() {
     if (!INSC_CFG || INSC_CFG.actif !== true || !INSC_CFG.base) return '';
+    if (!/^essai_/.test(CLIENT_CODE || '') && CLIENT_CODE !== 'lien-general-femme') return '';   // clientes, adhérentes, aperçus de clientes : jamais
     return '<div style="margin-top:22px;background:#2F4A3A;color:#FBF8EE;border-radius:18px;padding:20px 18px;text-align:center">'
       + '<div style="font-size:11px;letter-spacing:2px;font-weight:700;color:#E9B79B;text-transform:uppercase">Rejoindre co-NAÎTRE</div>'
       + '<div style="font-family:Fraunces,serif;font-size:21px;line-height:1.2;margin:8px 0 6px">Prête à te retrouver, toi aussi ?</div>'
@@ -9146,8 +9168,8 @@ document.addEventListener('keydown', function(e) { if (e.key === 'Escape') xvClo
 (function () {
   var m = /[?&](?:client|code)=(essai_[a-z0-9]+)/i.exec(location.search); if (!m) return;
   var ID = m[1].toLowerCase(), LSK = 'essai_fin_' + ID, NOM = 'co-NAÎTRE', RETOUR = 'https://anaisfittraining-afk.github.io/co-naitre-en-mouvement/avent.html';
-  var fin = 0, ov = null, pill = null, db = null, tick = null;
-  try { fin = parseInt(localStorage.getItem(LSK) || '0', 10) || 0; } catch (e) {}
+  var fin = 0, ov = null, pill = null, db = null, tick = null, CH = '', LSC = 'essai_ch_' + ID, BILAN = 'https://anaisfittraining-afk.github.io/co-naitre-en-mouvement/tunnel.html?f=bilan&challenge=1&resa=1&l=';
+  try { fin = parseInt(localStorage.getItem(LSK) || '0', 10) || 0; CH = localStorage.getItem(LSC) || ''; } catch (e) {}   // CH = identifiant de la fiche prospecte quand l'accès vient du « Challenge 21 jours »
   function overlay(titre, txt, withBtn) {
     if (!ov) {
       ov = document.createElement('div'); ov.id = 'essaiOverlay';
@@ -9155,7 +9177,7 @@ document.addEventListener('keydown', function(e) { if (e.key === 'Escape') xvClo
       document.body.appendChild(ov);
     }
     ov.innerHTML = '<div style="max-width:380px"><div style="font-size:44px;margin-bottom:8px">🎁</div><h1 style="font-family:Fraunces,Georgia,serif;font-size:26px;margin:0 0 10px;color:#3F5D46">' + titre + '</h1><p style="margin:0 0 20px;color:#66735F;font-size:16px;line-height:1.5">' + txt + '</p>' +
-      (withBtn ? '<a href="' + RETOUR + '" style="display:block;padding:14px;border-radius:14px;background:#3F5D46;color:#fff;font-weight:700;text-decoration:none;font-size:16px">Retour à mon calendrier</a>' : '') + '</div>';
+      (withBtn ? '<a href="' + (CH ? BILAN + encodeURIComponent(CH) : RETOUR) + '" style="display:block;padding:14px;border-radius:14px;background:#3F5D46;color:#fff;font-weight:700;text-decoration:none;font-size:16px">' + (CH ? 'Réserver mon Bilan offert' : 'Retour à mon calendrier') + '</a>' : '') + '</div>';
   }
   function hideOverlay() { if (ov) { ov.remove(); ov = null; } }
   function left(ms) { var h = Math.floor(ms / 3600000), d = Math.floor(h / 24); if (d >= 2) return d + ' jours'; if (h >= 1) return h + ' h ' + ('0' + Math.floor((ms % 3600000) / 60000)).slice(-2); return Math.max(1, Math.ceil(ms / 60000)) + ' min'; }
@@ -9165,11 +9187,11 @@ document.addEventListener('keydown', function(e) { if (e.key === 'Escape') xvClo
       pill.style.cssText = 'position:fixed;top:6px;right:6px;z-index:2147482000;background:rgba(63,93,70,.92);color:#fff;font:700 11.5px Karla,-apple-system,sans-serif;padding:5px 10px;border-radius:999px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.18)';
       document.body.appendChild(pill);
     }
-    pill.textContent = '🎁 Essai · il reste ' + left(fin - Date.now());
+    pill.textContent = (CH ? '🎁 Challenge · il te reste ' : '🎁 Essai · il reste ') + left(fin - Date.now());
   }
   function judge() {
     if (!fin) return;
-    if (Date.now() >= fin) { if (pill) { pill.remove(); pill = null; } overlay('Ton essai est terminé', 'Merci d’avoir testé ' + NOM + ' ! Retrouve dans ton calendrier comment continuer avec Anaïs.', true); }
+    if (Date.now() >= fin) { if (pill) { pill.remove(); pill = null; } if (CH) overlay('Tes 21 jours sont terminés', 'Merci d’avoir testé ' + NOM + ' ! Pour continuer avec moi, réserve ton Bilan Forme Santé offert : on fait le point ensemble et je te propose la suite.', true); else overlay('Ton essai est terminé', 'Merci d’avoir testé ' + NOM + ' ! Retrouve dans ton calendrier comment continuer avec Anaïs.', true); }
     else { hideOverlay(); showPill(); }
   }
   function verify() {
@@ -9178,6 +9200,7 @@ document.addEventListener('keydown', function(e) { if (e.key === 'Escape') xvClo
       var v = sn.val();
       if (!v || !v.fin) { fin = 1; try { localStorage.removeItem(LSK); } catch (e) {} overlay('Ce lien d’essai n’est pas valable', 'Retourne sur ton calendrier de l’Avent pour activer ton essai.', true); return; }
       fin = +v.fin; try { localStorage.setItem(LSK, String(fin)); } catch (e) {}
+      if (v.src === 'challenge') { CH = String(v.lead || 'x'); try { localStorage.setItem(LSC, CH); } catch (e) {} }
       judge();
     }).catch(function () { if (!fin) overlay('Connexion nécessaire', 'Vérifie ta connexion internet pour ouvrir ton essai, puis réessaie.', false); });
   }
@@ -9206,9 +9229,48 @@ var AVT_CFG = {app:'conaitre', img:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
   var C = AVT_CFG, AVENT_URL = 'https://anaisfittraining-afk.github.io/co-naitre-en-mouvement/avent.html';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
   function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-  function fin() { return new Date(2026, 11, 25); }                 // le teaser disparaît le 25/12 à minuit
-  function actif() { return new Date() < fin(); }
-  function joursAvant() { var n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate()); return Math.round((new Date(2026, 11, 1) - t) / 864e5); }
+  // Réglages pilotés depuis le tableau de bord (epanouissement_global/avent2026/config : debut, appFin, appOn).
+  // Gardés en mémoire sur l'appareil pour fonctionner hors ligne. Sans réglage : actif du 1er au 24 décembre 2026, disparaît le 25/12 à minuit.
+  var CFG_KEY = 'avt_cfg_v1', CFG = (function () { try { return JSON.parse(ls(CFG_KEY) || 'null') || {}; } catch (e) { return {}; } })();
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function pd(s, def) { var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return p ? new Date(+p[1], +p[2] - 1, +p[3]) : def; }
+  function debut() { return pd(CFG.debut, new Date(2026, 11, 1)); }
+  function fin() { var d = debut(); return pd(CFG.appFin, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 24)); }   // l'onglet disparaît à minuit ce jour-là
+  function dernier() { var f = fin(); return new Date(f.getFullYear(), f.getMonth(), f.getDate() - 1); }
+  function jm(d) { return (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()]; }
+  function actif() { return CFG.appOn !== false && new Date() < fin(); }
+  function joursAvant() { var n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate()); return Math.round((debut() - t) / 864e5); }
+  function rafraichir() {
+    try { var a = document.querySelector('.view.active'); if (a && a.id === 'view-accueil' && typeof renderAccueil === 'function') renderAccueil(); } catch (e) {}
+    try { if (!actif()) { var o = document.getElementById('ntfOv'); if (o && o.parentNode) o.parentNode.removeChild(o); } } catch (e) {}
+  }
+  function charger() {
+    try {
+      if (typeof fbDB === 'undefined' || !fbDB) return false;
+      fbDB.ref('epanouissement_global/avent2026/config').once('value').then(function (sn) {
+        var v = sn.val() || {}, n = { debut: v.debut || null, appFin: v.appFin || null, appOn: v.appOn === false ? false : true };
+        var avant = JSON.stringify(CFG); CFG = n; ls(CFG_KEY, JSON.stringify(n));
+        if (JSON.stringify(n) !== avant) rafraichir();
+      }).catch(function () {});
+      return true;
+    } catch (e) { return false; }
+  }
+  var nCfg = 0, ivCfg = setInterval(function () { nCfg++; if (charger() || nCfg > 30) clearInterval(ivCfg); }, 1000);
+  // Une vraie cliente co-NAÎTRE (code d'accès validé sur cet appareil) arrive DIRECTEMENT sur son calendrier : on glisse la preuve dans le lien
+  // (après le #, donc jamais envoyée à un serveur) ; avent.html la revérifie auprès de Firebase. Les autres gardent la page d'entrée.
+  function clienteHash() {
+    try {
+      if (C.app !== 'conaitre' || !C.ready() || /^essai_/.test(CLIENT_CODE)) return '';
+      var t = JSON.parse(localStorage.getItem('mep_cc_trust_v1') || 'null');
+      if (t && t.h && t.client === CLIENT_CODE && /^[a-f0-9]{64}$/i.test(t.h)) return String(t.h).toLowerCase();
+    } catch (e) {}
+    return '';
+  }
+  function avtLien() {
+    var l = AVENT_URL + '?s=' + (C.app === 'mouvement' ? 'mouv-app' : 'conaitre-app'), h = clienteHash();
+    return h ? l + '#c=' + h + '.' + Date.now().toString(36) : l;
+  }
+  window.avtGo = function (a) { try { a.href = avtLien(); } catch (e) {} };
   function dejaClique() { return ls('avt_x_' + C.app) === ymd(new Date()); }
   function prixOk() {
     if (C.app !== 'mouvement') return false;                       // jamais dans co-NAÎTRE (gratuit pour elles)
@@ -9239,13 +9301,13 @@ var AVT_CFG = {app:'conaitre', img:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
     try {
       if (!actif() || dejaClique()) return '';
       css();
-      var avant = joursAvant() > 0, d = joursAvant(), prix = prixOk(), lien = AVENT_URL + '?s=' + (C.app === 'mouvement' ? 'mouv-app' : 'conaitre-app');
-      var kick = avant ? 'Nouveau · 1er décembre' : 'Calendrier de l’Avent';
+      var avant = joursAvant() > 0, d = joursAvant(), prix = prixOk(), lien = avtLien();
+      var kick = avant ? 'Nouveau · ' + jm(debut()) : 'Calendrier de l’Avent';
       var titre = avant ? 'Le calendrier de l’Avent des mamans' : 'Ta case du jour t’attend';
       var acc = C.app === 'conaitre'
-        ? (avant ? '24 petites cases pour souffler avant Noël, incluses dans ton accès.' : 'Quelques minutes rien que pour toi, chaque jour jusqu’au 24 décembre.')
-        : (avant ? '24 petites cases pour souffler avant Noël.' + (prix ? ' Moins d’1 € par jour.' : '') : 'Quelques minutes rien que pour toi, chaque jour jusqu’au 24 décembre.');
-      return '<a class="avt' + (avant ? '' : ' live') + '" href="' + lien + '" target="_blank" rel="noopener"><img alt="" src="' + C.img + '"><div class="tx"><p class="k">' + kick + '</p><p class="t">' + titre + '</p><p class="a">' + acc + '</p>'
+        ? (avant ? '24 petites cases pour souffler avant Noël, incluses dans ton accès.' : 'Quelques minutes rien que pour toi, chaque jour jusqu’au ' + jm(dernier()) + '.')
+        : (avant ? '24 petites cases pour souffler avant Noël.' + (prix ? ' Moins d’1 € par jour.' : '') : 'Quelques minutes rien que pour toi, chaque jour jusqu’au ' + jm(dernier()) + '.');
+      return '<a class="avt' + (avant ? '' : ' live') + '" href="' + lien + '" target="_blank" rel="noopener" onclick="avtGo(this)"><img alt="" src="' + C.img + '"><div class="tx"><p class="k">' + kick + '</p><p class="t">' + titre + '</p><p class="a">' + acc + '</p>'
         + '<div class="f">' + (avant ? '<span class="cd">Plus que ' + d + ' jour' + (d > 1 ? 's' : '') + '</span>' : '') + '<span class="go">' + (avant ? 'Je découvre' : 'Ouvrir ma case') + '</span></div></div>'
         + '<button class="x" aria-label="Masquer" onclick="event.preventDefault();event.stopPropagation();avtClose(this)">×</button></a>';
     } catch (e) { return ''; }
@@ -9257,7 +9319,7 @@ var AVT_CFG = {app:'conaitre', img:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
   // ── Interrupteur « calendrier de l'Avent » dans la carte des notifications ──
   window.avtNotifHtml = function (on) {
     if (!actif()) return '';
-    return '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.4;margin:0 0 12px;cursor:pointer"><input type="checkbox" ' + (on ? 'checked ' : '') + 'onchange="avtSetNotif(this.checked)" style="margin-top:3px"><span>📅 Calendrier de l’Avent : une notification chaque matin, du 1er au 24 décembre.</span></label>';
+    return '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.4;margin:0 0 12px;cursor:pointer"><input type="checkbox" ' + (on ? 'checked ' : '') + 'onchange="avtSetNotif(this.checked)" style="margin-top:3px"><span>📅 Calendrier de l’Avent : une notification chaque matin, du ' + jm(debut()) + ' au ' + jm(dernier()) + '.</span></label>';
   };
   window.avtNotifOn = function () { return ls('avt_notif_' + C.app) !== '0'; };
   window.avtSetNotif = function (on) {
@@ -9271,7 +9333,7 @@ var AVT_CFG = {app:'conaitre', img:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAA
   function ouvrir(st) {
     if (document.getElementById('ntfOv')) return;
     css(); vue = true;
-    var av = actif() ? ' et recevoir ta case du calendrier de l’Avent chaque matin du 1er au 24 décembre' : '';
+    var av = actif() ? ' et recevoir ta case du calendrier de l’Avent chaque matin du ' + jm(debut()) + ' au ' + jm(dernier()) : '';
     var h = '<h3>🔔 Active les notifications</h3><p>Pour être prévenue quand Anaïs te répond' + av + '.</p>', b = '';
     if (st === 'off') {
       h += '<ol><li>Touche « Activer les notifications » ci-dessous.</li><li>Ton téléphone (ou ton navigateur) te demande l’autorisation : choisis « Autoriser ».</li></ol><p class="hint">' + C.coupe + '</p>';
