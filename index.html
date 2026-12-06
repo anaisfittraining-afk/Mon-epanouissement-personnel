@@ -673,6 +673,14 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   };
 })();
 </script>
+<style id="alim-mic-css">
+.alim-in-row{display:flex;gap:6px;align-items:stretch}
+.alim-in-row input[type=text]{flex:1 1 auto;min-width:0}
+.alim-mic{flex:none;width:46px;border:1.5px solid var(--border,#E2DCC8);background:var(--card,#fff);border-radius:12px;font-size:19px;line-height:1;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:0}
+.alim-mic.on{background:#C0392B;border-color:#C0392B;color:#fff;animation:alimPulse 1.1s ease-in-out infinite}
+@keyframes alimPulse{0%,100%{box-shadow:0 0 0 0 rgba(192,57,43,.45)}50%{box-shadow:0 0 0 7px rgba(192,57,43,0)}}
+@media (prefers-reduced-motion:reduce){.alim-mic.on{animation:none}}
+</style>
 </head>
 <body>
 
@@ -2291,6 +2299,8 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/foyer').on('value', function(snap) {
         FOYER_INFO = snap.val() || chFoyerInfo();
+        // Le lien « ton propre foyer » (?moi, sans code) n'a de sens que dans l'espace d'Anaïs : jamais pour une cliente (elle arriverait dans la famille d'Anaïs).
+        try { if (FOYER_INFO && (FOYER_INFO.own || /[?&]moi(=|&|$)/.test(String(FOYER_INFO.url || ''))) && !/^lien-general-/.test(String(CLIENT_CODE || ''))) FOYER_INFO = { active: false }; } catch (eM) {}
         try { var avf = document.querySelector('.view.active'); if (avf && avf.id === 'view-alimentation') renderAlimentation(); } catch (ef) {}
       });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/programme_alimentaire').on('value', function(snap) {
@@ -5317,6 +5327,37 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     if (!v.meals[dateISO][mealId]) v.meals[dateISO][mealId] = { t: '', ty: '' };
     return v.meals[dateISO][mealId];
   }
+
+  // 🎤 Dictée d'un repas : touche le micro à côté de la case, parle (« deux œufs, du pain complet et une clémentine »),
+  // le texte se remplit tout seul et s'enregistre comme si tu l'avais tapé. S'arrête de lui-même après une pause.
+  var ALIM_REC = null, ALIM_REC_BTN = null;
+  function alimMicStop() {
+    var r = ALIM_REC, b = ALIM_REC_BTN; ALIM_REC = null; ALIM_REC_BTN = null;
+    try { if (r) { r.onend = null; r.stop(); } } catch (e) {}
+    if (b) b.classList.remove('on');
+  }
+  function alimMicToggle(btn, dateISO, mealId) {
+    var inp = btn && btn.parentNode ? btn.parentNode.querySelector('input[type=text]') : null;
+    if (!inp) return;
+    if (ALIM_REC && ALIM_REC_BTN === btn) { alimMicStop(); alimMealText(dateISO, mealId, inp.value); return; }
+    alimMicStop();
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { mhToast('Dictée non disponible ici : touche le micro 🎤 du clavier de ton téléphone'); inp.focus(); return; }
+    var base = inp.value ? inp.value.replace(/[\s,]+$/, '') + ', ' : '';
+    var rec = new SR(); rec.lang = 'fr-FR'; rec.continuous = false; rec.interimResults = true;
+    ALIM_REC = rec; ALIM_REC_BTN = btn; btn.classList.add('on');
+    rec.onresult = function(e) {
+      var t = '', k;
+      for (k = 0; k < e.results.length; k++) t += e.results[k][0].transcript;
+      t = String(t).trim(); if (!t) return;
+      inp.value = base + (base ? t.charAt(0).toLowerCase() : t.charAt(0).toUpperCase()) + t.slice(1);
+    };
+    rec.onerror = function(e) {
+      if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) { alimMicStop(); mhToast('Autorise le micro dans ton navigateur pour dicter, ou utilise le micro 🎤 de ton clavier'); }
+    };
+    rec.onend = function() { if (ALIM_REC === rec) { alimMicStop(); alimMealText(dateISO, mealId, inp.value); } };
+    try { rec.start(); } catch (e) { alimMicStop(); }
+  }
   function alimMealText(dateISO, mealId, val) {
     var v = getAlimentation();
     var cell = alimGetCell(v, dateISO, mealId);
@@ -5410,7 +5451,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         out += '<button type="button" class="btn ghost sm' + (cell.ty === t.id ? ' active' : '') + '" style="padding:8px 10px;min-width:38px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;' + (cell.ty === t.id ? 'background:var(--brand);color:white;border-color:var(--brand);' : '') + '" title="' + t.title + '" onclick="alimMealType(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',' + jsAttr(t.id) + ',this)">' + t.ic + '</button>';
       });
       out += '</div></div>';
-      out += '<input type="text" placeholder="' + esc(m.ph) + '" value="' + esc(cell.t) + '" oninput="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)" onchange="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)">';
+      out += '<div class="alim-in-row">' + '<input type="text" placeholder="' + esc(m.ph) + '" value="' + esc(cell.t) + '" oninput="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)" onchange="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)">' + '<button type="button" class="alim-mic" title="Dicter ce repas" aria-label="Dicter ' + esc(m.ph.replace('…', '')) + '" onclick="alimMicToggle(this,' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ')">🎤</button></div>';
       out += '</div>';
     });
     out += '<p class="points-note" style="margin:2px 0 0;" data-alim-badge="' + esc(dateISO) + '">' + alimDayBadgeHtml(dateISO) + '</p>';
