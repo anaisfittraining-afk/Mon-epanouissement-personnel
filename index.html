@@ -2018,21 +2018,25 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     out += backLinkHtml('suivi', '🌱 Suivi');
     out += '<div class="section-head"><h2><span class="h3-ic">' + HUB_ICONS.agenda.svg + '</span> Mon agenda</h2></div>';
     out += '<p class="intro-text">Tes prochains rendez-vous, Pilates live et masterclass, au même endroit — mis à jour automatiquement.</p>';
+    // 📌 Mes prochains rendez-vous TOUT EN HAUT (agendaRdvTop) : on garde un repère, rempli plus bas quand les données de l'agenda sont prêtes.
+    out += '<!--agendaRdvTop-->';
+    var bilanTop = ''; try { bilanTop = renderNextBilanCard() || ''; } catch (eB) {}
+    var finish = function(rdvHtml) { el.innerHTML = out.replace('<!--agendaRdvTop-->', function() { return bilanTop + (rdvHtml || ''); }); };
 
     var pilatesCard = renderNextPilatesLiveCard();
     out += pilatesCard || '<div class="card"><h3><span class="h3-ic">' + HUB_ICONS.replays.svg + '</span> Pilates live</h3><p class="card-sub" style="margin:0;">Aucun Pilates live programmé pour l\'instant.</p></div>';
 
     out += renderEventsTrimCard();
 
-    if (!AGENDA_CONFIG || !AGENDA_CONFIG.apiKey || !AGENDA_CONFIG.calendarId) { el.innerHTML = out; return; }
+    if (!AGENDA_CONFIG || !AGENDA_CONFIG.apiKey || !AGENDA_CONFIG.calendarId) { finish(''); return; }
 
     if (AGENDA_STATE.loading && !AGENDA_STATE.events) {
       out += '<p class="points-note">Chargement de ton agenda…</p>';
-      el.innerHTML = out; return;
+      finish(''); return;
     }
     if (AGENDA_STATE.error) {
       out += '<div class="disclaimer">⚠️ Impossible de charger les prochaines dates pour l\'instant — réessaie un peu plus tard.</div>';
-      el.innerHTML = out; return;
+      finish(''); return;
     }
 
     var events = AGENDA_STATE.events || [];
@@ -2069,12 +2073,12 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       out += '</div>';
     }
 
-    out += '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span> Mes prochains rendez-vous</h3>';
-    if (!rencontres.length) out += '<p class="card-sub" style="margin:0;">Aucun rendez-vous programmé pour l\'instant.</p>';
-    else rencontres.slice(0, 5).forEach(function(e) { out += agendaEventCardHtml(e, AGENDA_PREFIX_RENCONTRE, 'Rejoindre'); });
-    out += '</div>';
+    var rdvHtml = '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span> Mes prochains rendez-vous</h3>';
+    if (!rencontres.length) rdvHtml += '<p class="card-sub" style="margin:0;">Aucun rendez-vous programmé pour l\'instant.</p>';
+    else rencontres.slice(0, 5).forEach(function(e) { rdvHtml += agendaEventCardHtml(e, AGENDA_PREFIX_RENCONTRE, 'Rejoindre'); });
+    rdvHtml += '</div>';
 
-    el.innerHTML = out;
+    finish(rdvHtml);
   }
   // Carte "rencontre collective" : titrée [Rencontre collective], toujours visible par toutes les
   // clientes (aucune devinette de prénom), avec un bouton de confirmation de présence dont la réponse
@@ -2689,6 +2693,25 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         if (e === undefined) { S.ok = true; checkAccessGateOrig(); return; }           // hors ligne : appareil déjà reconnu, on laisse passer
         if (e && e.active !== false && e.client === CLIENT_CODE) { S.ok = true; checkAccessGateOrig(); return; }
         accLsSet(ACC_TRUST_KEY, null);
+        accRenderGate('Ton code n\'est plus valable. Demande-en un nouveau à ta coach.');
+      });
+      return;
+    }
+    // 🔁 Lien « nu » (sans ?client=) rouvert sur un appareil DÉJÀ reconnu pour une cliente : elle y est renvoyée sans retaper son code.
+    // (Les clientes reçoivent le lien de l'appli + leur code : à chaque réouverture par ce lien, le code était redemandé, car le lien nu n'est pas « son » espace.)
+    // Pour revoir l'écran du code sur cet appareil (Anaïs) : ouvrir le lien avec ?nouveau.
+    if (tr && tr.h && tr.client && tr.client !== CLIENT_CODE && CLIENT_CODE === 'lien-general-femme' && !/[?&](nouveau|preview)(=|&|$)/.test(window.location.search || '')) {
+      if (S.verifying) return;
+      S.verifying = true; accWait('Un instant…');
+      var accBareRedirect = function() {
+        try { var u = new URL(window.location.href); u.searchParams.set('client', tr.client); window.location.replace(u.toString()); }
+        catch (x) { S.verifying = false; accRenderGate(''); }
+      };
+      if (typeof fbDB === 'undefined' || !fbDB) { accBareRedirect(); return; }
+      accReadIndex(tr.h, function(e) {
+        if (e === undefined) { accBareRedirect(); return; }                               // hors ligne : appareil déjà reconnu
+        if (e && e.active !== false && e.client === tr.client) { accBareRedirect(); return; }
+        S.verifying = false; accLsSet(ACC_TRUST_KEY, null);
         accRenderGate('Ton code n\'est plus valable. Demande-en un nouveau à ta coach.');
       });
       return;
