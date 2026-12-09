@@ -1660,7 +1660,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   }
   function pilatesLiveGo() {
     if (mouvLocked()) { window.__extWhich = 'mouvement'; showView('extension', null); window.scrollTo(0, 0); return; }
-    window.open(mouvOpenUrl(), '_blank', 'noopener');
+    window.open(mouvOpenUrl('&live=1'), '_blank', 'noopener'); // arrive tout de suite sur le live (en haut de co-NAÎTRE en mouvement)
   }
   // Carte affichée à TOUTES les clientes en haut de l'onglet Aujourd'hui tant que le message est actif.
   function renderCoachMessageCard() {
@@ -5707,6 +5707,97 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     renderAujourdhui();
   }
 
+  // ── 💧🍽️ BULLE D'ACCÈS RAPIDE (ajoutée le 09/12/2026) ──────────────────────────────────────────
+  // Petite bulle flottante, présente sur tous les écrans : elle s'ouvre toute seule quelques secondes à
+  // l'ouverture de l'application, puis se réduit en bulle. Elle donne un accès direct à l'hydratation
+  // (cocher les verres du jour sans quitter l'écran) et à l'onglet Alimentation. Elle réutilise les
+  // mêmes données que l'onglet « Aujourd'hui » (rien de nouveau n'est stocké).
+  var QK = { open: false, auto: false, timer: null, built: false };
+  function qkCss() {
+    if (document.getElementById('qkCss')) return;
+    var s = document.createElement('style'); s.id = 'qkCss';
+    s.textContent =
+      '#qkBubble{position:fixed;right:12px;bottom:calc(104px + var(--safe-b));z-index:40;display:none;flex-direction:column;align-items:flex-end;gap:10px;font-family:inherit}' +
+      '#qkBubble .qk-btn{width:54px;height:54px;border-radius:50%;border:2px solid #E6C9AE;background:#FBF6EC;color:#3F5D46;box-shadow:0 4px 14px rgba(38,49,42,.22);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative}' +
+      '#qkBubble .qk-btn svg{width:26px;height:26px}' +
+      '#qkBubble .qk-btn .qk-badge{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#3F5D46;color:#fff;font:800 11px/22px Karla,system-ui,sans-serif;text-align:center;border:2px solid #fff}' +
+      '#qkBubble .qk-panel{display:none;width:min(292px,calc(100vw - 24px));background:#fff;border:2px solid #3F5D46;border-radius:20px;padding:12px 14px 14px;box-shadow:0 8px 28px rgba(38,49,42,.28)}' +
+      '#qkBubble.open .qk-panel{display:block}' +
+      '#qkBubble .qk-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-weight:800;font-size:14px;color:#26312A}' +
+      '#qkBubble .qk-x{border:none;background:none;font-size:20px;line-height:1;color:#6B7A6E;cursor:pointer;padding:2px 6px}' +
+      '#qkBubble .qk-sec{margin:0 0 10px}' +
+      '#qkBubble .qk-lbl{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13px;color:#26312A;margin-bottom:6px}' +
+      '#qkBubble .qk-lbl span{font-weight:700;color:#3F5D46}' +
+      '#qkBubble .qk-glasses{display:flex;flex-wrap:wrap;gap:5px}' +
+      '#qkBubble .qk-glasses .glass{width:24px;height:28px}' +
+      '#qkBubble .qk-go{width:100%;border:none;border-radius:14px;background:#3F5D46;color:#fff;font:700 14px Karla,system-ui,sans-serif;padding:11px 12px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}';
+    document.head.appendChild(s);
+  }
+  function qkDay() { try { return getJourDaily(todayISO()); } catch (e) { return null; } }
+  function qkGlasses() { var d = qkDay(); return d && d.waterGlasses ? d.waterGlasses : 0; }
+  function qkSetGlass(idx) {
+    if (PREVIEW_MODE) return;
+    var t = todayISO(), day = getJourDaily(t), target = idx + 1;
+    day.waterGlasses = (day.waterGlasses === target) ? idx : target;
+    saveJourDaily(t, day);
+    var av = document.querySelector('.view.active');
+    if (av && av.id === 'view-aujourdhui') { try { renderAujourdhui(); } catch (e) {} }
+    qkRender();
+  }
+  function qkRender() {
+    var b = document.getElementById('qkBubble'); if (!b) return;
+    var g = qkGlasses(), tg = WATER_TARGET_GLASSES, h = '';
+    h += '<div class="qk-panel"><div class="qk-head"><span>Accès rapide</span><button class="qk-x" type="button" aria-label="Réduire" onclick="qkToggle(false)">×</button></div>';
+    h += '<div class="qk-sec"><div class="qk-lbl">💧 Hydratation <span>' + g + ' / ' + tg + ' verres</span></div><div class="qk-glasses">';
+    for (var i = 0; i < tg; i++) h += '<div class="glass' + (g > i ? ' on' : '') + '" onclick="qkSetGlass(' + i + ')" title="Verre ' + (i + 1) + '"></div>';
+    h += '</div></div>';
+    h += '<button class="qk-go" type="button" onclick="qkGo(\'alimentation\')">🍽️ Mon alimentation</button></div>';
+    h += '<button class="qk-btn" type="button" aria-label="Accès rapide : hydratation et alimentation" onclick="qkToggle()">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11Z"/></svg>' +
+      '<span class="qk-badge">' + g + '/' + tg + '</span></button>';
+    b.innerHTML = h;
+    b.classList.toggle('open', QK.open);
+  }
+  function qkToggle(force) {
+    QK.open = (typeof force === 'boolean') ? force : !QK.open;
+    QK.auto = false; if (QK.timer) { clearTimeout(QK.timer); QK.timer = null; }
+    qkRender();
+  }
+  function qkGo(view) { QK.open = false; qkRender(); try { showView(view, null); } catch (e) {} }
+  function qkBuild() {
+    if (QK.built || !document.body) return;
+    QK.built = true; qkCss();
+    var b = document.createElement('div'); b.id = 'qkBubble'; document.body.appendChild(b);
+    document.addEventListener('click', function(ev) {
+      var bb = document.getElementById('qkBubble');
+      if (QK.open && bb && !bb.contains(ev.target)) qkToggle(false);
+    }, true);
+    qkRender();
+  }
+  var QK_SHOWN_ONCE = false;
+  function qkTick() {
+    try {
+      if (PREVIEW_MODE) return;
+      qkBuild();
+      var nav = document.getElementById('mainNav'), b = document.getElementById('qkBubble');
+      if (!nav || !b) return;
+      var visible = nav.style.display === 'flex';
+      var blocked = ['.kit-modal', '.ntf-ov', '#essaiOverlay', '#xvModal'].some(function(sel) {
+        var e = document.querySelector(sel); return !!(e && getComputedStyle(e).display !== 'none');
+      });
+      b.style.display = (visible && !blocked) ? 'flex' : 'none';
+      if (visible && !QK_SHOWN_ONCE) {
+        QK_SHOWN_ONCE = true;
+        setTimeout(function() {
+          if (QK.open) return;
+          QK.open = true; QK.auto = true; qkRender();
+          QK.timer = setTimeout(function() { if (QK.auto) { QK.open = false; QK.auto = false; qkRender(); } }, 7000);
+        }, 1200);
+      }
+    } catch (e) {}
+  }
+  setInterval(qkTick, 700);
+
   // ── 👟 SUIVI DES PAS (ajouté le 05/11/2026) ───────────────────────────────────────────────────
   // Saisie manuelle jour par jour (champ `steps` ajouté dans l'entrée du jour, rien d'existant modifié).
   // Objectif par défaut 8 000 pas/jour, modifiable par la cliente (réglage `stepsGoal`). La moyenne de la
@@ -6334,7 +6425,13 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? '#e=' + encodeURIComponent(e) : '';
     } catch (x) { return ''; }
   }
-  function mouvOpenUrl() {
+  // extra : paramètres ajoutés avant le # (ex. '&live=1' pour arriver directement sur le live)
+  function mouvOpenUrl(extra) {
+    var u = mouvOpenUrlBase();
+    if (extra) { var i = u.indexOf('#'); u = i < 0 ? u + extra : u.slice(0, i) + extra + u.slice(i); }
+    return u;
+  }
+  function mouvOpenUrlBase() {
     var base = (MOUV_INFO && MOUV_INFO.url) || MOUV_DEFAULT_URL;
     // Fiche adhérente liée par Anaïs : on ouvre directement SA fiche (code), sans dépendre de l'e-mail
     if (MOUV_INFO && MOUV_INFO.adherente && MOUV_INFO.resaCode) return base + (base.indexOf('?') < 0 ? '?' : '&') + 'code=' + encodeURIComponent(MOUV_INFO.resaCode) + '&from=conaitre';
@@ -8320,7 +8417,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     mensRenderChartTrio(all, 'bilan', _mensCharts);
   }
 
-  // ===== PHOTOS DE PROGRESSION (envoyées directement à la coach, jamais stockées) =====
+  // ===== PHOTOS DE PROGRESSION (envoyées directement à la coach : elles arrivent dans la fiche cliente, rubrique Photos) =====
   var _progPhotos = { face: null, dos: null, gauche: null, droit: null };
   function progTrigger(inputId) { var el = document.getElementById(inputId); if (el) el.click(); }
   function progLoadPhoto(e, inputId, imgId, key) {
@@ -8353,17 +8450,75 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     var btn = document.getElementById('progPhotoShareBtn');
     if (btn) btn.style.display = files.length ? 'block' : 'none';
   }
+  // Envoi direct à la coach : chaque photo part comme un message (même circuit que la messagerie, qui fonctionne déjà)
+  // et arrive dans la fiche de la cliente, rubrique Photos. Plus de menu de partage du téléphone.
+  var PROG_LABELS = { face: 'Face', dos: 'Dos', gauche: 'Profil gauche', droit: 'Profil droit' };
+  var _progSending = false;
+  function progCompress(file, cb) {
+    var rd = new FileReader();
+    rd.onerror = function() { cb(new Error('read')); };
+    rd.onload = function() {
+      var img = new Image();
+      img.onerror = function() { cb(new Error('format')); };
+      img.onload = function() {
+        var max = 1280, w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+        var q = 0.8, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 330000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        if (out.length > 420000) { cb(new Error('size')); return; }
+        cb(null, out);
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  }
   function progSharePhotos() {
-    var files = Object.keys(_progPhotos).map(function(k) { return _progPhotos[k]; }).filter(Boolean);
-    if (!files.length) return;
-    var identity = getIdentity();
-    var prenom = (identity.prenom || 'Cliente').trim();
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: files })) {
-      navigator.share({ title: 'Photos progression — ' + prenom, text: '📸 Photos de progression · bilan co-NAÎTRE', files: files })
-        .catch(function(err) { if (err.name !== 'AbortError') alert('📸 Envoie tes photos de progression directement par WhatsApp ou e-mail à ta coach.'); });
-    } else {
-      alert('📸 Envoie tes photos de progression directement par WhatsApp ou e-mail à ta coach.');
+    if (_progSending) return;
+    var keys = Object.keys(_progPhotos).filter(function(k) { return _progPhotos[k]; });
+    if (!keys.length) return;
+    var st = document.getElementById('progPhotoStatus'), btn = document.getElementById('progPhotoShareBtn');
+    function say(t) { if (st) st.textContent = t; }
+    if (PREVIEW_MODE) { say('Mode aperçu : l\'envoi est désactivé.'); return; }
+    if (!fbDB || !CLIENT_CODE) { say('Connexion impossible pour le moment — réessaie dans un instant (tes photos sont gardées).'); return; }
+    _progSending = true; if (btn) btn.disabled = true;
+    var idn = getIdentity(), name = ((idn.prenom || '') + ' ' + (idn.nom || '')).trim();
+    var TS = firebase.database.ServerValue.TIMESTAMP, base = msgPath();
+    var sent = [];
+    function clearSent() { sent.forEach(function(k) { try { progClearPhoto('bilan-prog-' + k, 'bilan-prev-' + k, k); } catch (e) {} }); }
+    function end() { _progSending = false; if (btn) btn.disabled = false; }
+    function fail(msg) { clearSent(); end(); say(msg); if (sent.length) progAfterSend(sent.length, true); }
+    function progAfterSend(n, partial) {
+      try {
+        var meta = { lastTs: TS, lastFrom: 'cliente', lastText: '📸 ' + n + ' photo' + (n > 1 ? 's' : '') + ' de progression' };
+        if (name) meta.name = name;
+        if (idn.email) meta.email = idn.email;
+        fbDB.ref(base + '/meta').update(meta).catch(function() {});
+      } catch (e) {}
     }
+    function next(i) {
+      if (i >= keys.length) {
+        progAfterSend(sent.length, false);
+        clearSent(); end();
+        say('✅ Tes photos ont été envoyées à ta coach : elles sont dans ta fiche, rubrique Photos.');
+        return;
+      }
+      var key = keys[i];
+      say('Envoi de la photo ' + (i + 1) + ' sur ' + keys.length + '…');
+      progCompress(_progPhotos[key], function(err, out) {
+        if (err) {
+          fail(err.message === 'size' ? '⚠️ La photo « ' + PROG_LABELS[key] + ' » est trop lourde : choisis-en une autre.' :
+               '⚠️ La photo « ' + PROG_LABELS[key] + ' » n\'a pas pu être lue : essaie avec une autre photo.');
+          return;
+        }
+        var msgRef = fbDB.ref(base + '/msgs').push(), mid = msgRef.key;
+        fbDB.ref(msgPhotoPath(mid)).set(out).then(function() {
+          return msgRef.set({ from: 'cliente', text: '📸 Photo de progression — ' + PROG_LABELS[key], ts: TS, photo: true });
+        }).then(function() { sent.push(key); next(i + 1); })
+          .catch(function() { fail('⚠️ L\'envoi n\'a pas abouti — vérifie ta connexion et réessaie (les photos non envoyées sont gardées).'); });
+      });
+    }
+    next(0);
   }
   function bilanSyncFromDom() {
     if (!BILAN_DRAFT) return;
@@ -8949,7 +9104,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     out += '<div id="bilanMensChartsWrap" style="margin-top:16px;"></div>';
     out += '</div></div>';
 
-    out += '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg></span> Photos de progression</h3><p class="card-sub">Ajoute 4 photos (face, dos, profil gauche, profil droit) depuis ta pellicule ou en les prenant sur le moment, et envoie-les directement à ta coach — elles ne sont jamais enregistrées dans l\'application.</p>';
+    out += '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg></span> Photos de progression</h3><p class="card-sub">Ajoute 4 photos (face, dos, profil gauche, profil droit) depuis ta pellicule ou en les prenant sur le moment, et envoie-les directement à ta coach : elles arrivent dans ta fiche, visibles par elle seulement.</p>';
     out += '<div class="prog-photo-grid">';
     [['face', '🤳', 'Face'], ['dos', '🔄', 'Dos'], ['gauche', '👈', 'Profil gauche'], ['droit', '👉', 'Profil droit']].forEach(function(s) {
       var key = s[0], icon = s[1], label = s[2];
@@ -8963,6 +9118,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     });
     out += '</div>';
     out += '<button type="button" class="btn full" id="progPhotoShareBtn" onclick="progSharePhotos()" style="display:none;margin-top:10px;">📤 Envoyer mes photos de progression à ma coach</button>';
+    out += '<p id="progPhotoStatus" style="font-size:13px;color:var(--muted);margin:8px 0 0;min-height:1em;"></p>';
     out += '</div>';
 
     out += '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/></svg></span> Le reste, en quelques mots</h3>';
