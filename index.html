@@ -447,6 +447,15 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   .obj-sm-row label .obj-sm-q { display: block; font-weight: 400; color: #6b5d45; margin: 1px 0 4px; font-size: 12.5px; }
   .obj-sm-row textarea { width: 100%; }
   .obj-leaves { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .obj-lvl-done { display: inline-block; background: #4F7358; color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; margin-left: 6px; vertical-align: middle; }
+  .obj-prog { display: inline-block; background: #E7EEE1; color: #3F5D46; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+  .obj-histo > summary { cursor: pointer; font-weight: 800; font-size: 15px; list-style: none; }
+  .obj-histo > summary::-webkit-details-marker { display: none; }
+  .obj-histo-day { font-size: 11.5px; font-weight: 800; color: #4F7358; text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
+  .obj-histo-row { display: flex; gap: 9px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+  .obj-histo-ic { font-size: 18px; line-height: 1.2; }
+  .obj-histo-t { font-size: 14px; font-weight: 600; word-break: break-word; }
+  .obj-histo-s { font-size: 12px; opacity: .7; margin-top: 1px; }
   .obj-leaf {
     display: flex; align-items: center; gap: 5px; background: #E7EEE1; border: 1px solid #C9DAC4; color: #3F5D46;
     border-radius: 14px; padding: 5px 9px 5px 10px; font-size: 12.5px; cursor: pointer;
@@ -959,6 +968,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   var MANTRA_KEY = nsKey('mep_mantra_v1');
   var CYCLE_KEY = nsKey('mep_cycle_v1');
   var OBJECTIFS_KEY = nsKey('mep_objectifs_v1');
+  var OBJ_HISTO_KEY = nsKey('mep_objectifs_histo_v1'); // 🏆 petites victoires : journal daté des actions faites et des paliers atteints
   var REVES_KEY = nsKey('mep_reves_v1');           // "grands rêves" — la façon dont elle rêve sa vie
   var NIGHT_DREAMS_KEY = nsKey('mep_night_dreams_v1'); // journal des rêves de la nuit (dans l'onglet Écriture)
   var ECRITURE_KEY = nsKey('mep_ecriture_v1');
@@ -970,7 +980,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   var CURRENT_MANTRA_KEY = nsKey('mep_current_mantra_v1'); // mantra personnel de la cliente : persistant, ne se réinitialise pas chaque jour.
 
   var SYNC_KEYS = [ACCESS_KEY, SETTINGS_KEY, IDENTITY_KEY, VISION_KEY, MANTRA_KEY, INNERCHILD_KEY, ALIMENTATION_KEY, ALIMENTATION_HISTORY_KEY, MEALS_KEY, COURSES_KEY, TODO_KEY, ARBRE_KEY, ARBRE_HIST_KEY,
-    JOUR_DAILY_KEY, JOUR_WEEKLY_KEY, CYCLE_KEY, OBJECTIFS_KEY, REVES_KEY, NIGHT_DREAMS_KEY, ECRITURE_KEY, MENSURATIONS_KEY, BILAN_HISTORY_KEY, SHARE_PREFS_KEY, SHARE_ITEMS_KEY, CURRENT_MANTRA_KEY];
+    JOUR_DAILY_KEY, JOUR_WEEKLY_KEY, CYCLE_KEY, OBJECTIFS_KEY, OBJ_HISTO_KEY, REVES_KEY, NIGHT_DREAMS_KEY, ECRITURE_KEY, MENSURATIONS_KEY, BILAN_HISTORY_KEY, SHARE_PREFS_KEY, SHARE_ITEMS_KEY, CURRENT_MANTRA_KEY];
 
   var WEEK_START_OPTIONS = [[1,'Lundi'],[2,'Mardi'],[3,'Mercredi'],[4,'Jeudi'],[5,'Vendredi'],[6,'Samedi'],[0,'Dimanche']];
   var DEFAULT_SETTINGS = { weekStartDay: 1 }; // par défaut, semaine "classique" du lundi au dimanche
@@ -3356,6 +3366,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     });
     todoSave(o);
     if (added) mhToast('✅ Ton action est dans ta to-do liste');
+    return added;
   }
   function arbreVp() {
     var f = document.getElementById('arbreFrame'); if (!f) return;
@@ -7871,7 +7882,75 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     var v = getJSON(OBJECTIFS_KEY, null);
     return Array.isArray(v) ? v : [];
   }
-  function saveObjectifsList(v) { setJSON(OBJECTIFS_KEY, v); }
+  // ── Paliers en cascade : quand tous les objectifs à très court terme rattachés à un objectif de 3-6 mois sont atteints,
+  //    celui-ci est atteint ; quand tous les 3-6 mois (et objectifs libres) d'un moyen terme le sont, le moyen terme l'est ;
+  //    quand tous les moyens termes le sont, l'objectif long terme l'est. Rien à cocher à la main : tout se déduit.
+  function objCascade(list) {
+    var news = [], today = new Date().toISOString().slice(0, 10);
+    function lvl(o, done, level, g) {
+      if (done && !o.achieved) { o.achieved = true; o.achievedAt = today; news.push({ level: level, id: o.id, gid: g.id, text: o.text || o.final || '' }); }
+      else if (!done && o.achieved) { o.achieved = false; o.achievedAt = ''; }
+    }
+    list.forEach(function(g) {
+      (g.branches || []).forEach(function(b) {
+        var cids = {}, ok = true, subs = b.subbranches || [];
+        (b.courts || []).forEach(function(c) {
+          cids[c.id] = 1;
+          var mine = subs.filter(function(x) { return x.courtId === c.id; });
+          var d = mine.length > 0 && mine.every(function(x) { return x.achieved; });
+          lvl(c, d, 'court', g);
+          if (!d) ok = false;
+        });
+        subs.forEach(function(x) { if ((!x.courtId || !cids[x.courtId]) && !x.achieved) ok = false; });
+        lvl(b, ((b.courts || []).length + subs.length) > 0 && ok, 'moyen', g);
+      });
+      var br = g.branches || [];
+      lvl(g, br.length > 0 && br.every(function(b) { return b.achieved; }), 'long', g);
+    });
+    return news;
+  }
+  function getObjHisto() { var v = getJSON(OBJ_HISTO_KEY, []); return Array.isArray(v) ? v : []; }
+  // Met le journal au même niveau que les données : une entrée par action faite / palier atteint (la date est gardée
+  // une fois posée), une entrée disparaît seulement si la case est décochée (jamais parce qu'on a supprimé l'objectif).
+  function objHistoSync(list) {
+    var h = getObjHisto(), byRef = {}, changed = false, now = new Date().toISOString();
+    h.forEach(function(e) { byRef[e.ref] = e; });
+    var seen = {};
+    function note(ref, done, mk) {
+      seen[ref] = 1;
+      if (done && !byRef[ref]) { var e = mk(); e.ref = ref; byRef[ref] = e; h.push(e); changed = true; }
+      else if (!done && byRef[ref]) { h = h.filter(function(x) { return x.ref !== ref; }); delete byRef[ref]; changed = true; }
+    }
+    (list || []).forEach(function(g) {
+      var gt = String(g.final || '').slice(0, 120);
+      (g.branches || []).forEach(function(b) {
+        (b.subbranches || []).forEach(function(sb) {
+          (sb.actions || []).forEach(function(a) {
+            note('a_' + a.id, !!a.done, function() { return { type: 'action', level: 'action', gid: g.id, gtxt: gt, sbid: sb.id, ctx: String(sb.text || '').slice(0, 120), text: String(a.text || '').slice(0, 200), at: a.doneAt || '' }; });
+          });
+          note('s_' + sb.id, !!sb.achieved, function() { return { type: 'palier', level: 'tres', gid: g.id, gtxt: gt, sbid: sb.id, ctx: '', text: String(sb.text || '').slice(0, 200), at: sb.achievedAt ? sb.achievedAt + 'T12:00:00.000Z' : '' }; });
+        });
+        (b.courts || []).forEach(function(c) {
+          note('c_' + c.id, !!c.achieved, function() { return { type: 'palier', level: 'court', gid: g.id, gtxt: gt, ctx: '', text: String(c.text || '').slice(0, 200), at: c.achievedAt ? c.achievedAt + 'T12:00:00.000Z' : '' }; });
+        });
+        note('b_' + b.id, !!b.achieved, function() { return { type: 'palier', level: 'moyen', gid: g.id, gtxt: gt, ctx: '', text: String(b.text || '').slice(0, 200), at: b.achievedAt ? b.achievedAt + 'T12:00:00.000Z' : '' }; });
+      });
+      note('g_' + g.id, !!g.achieved, function() { return { type: 'palier', level: 'long', gid: g.id, gtxt: gt, ctx: '', text: gt, at: g.achievedAt ? g.achievedAt + 'T12:00:00.000Z' : '' }; });
+    });
+    if (changed) { if (h.length > 1500) h = h.slice(-1500); setJSON(OBJ_HISTO_KEY, h); }
+    return changed;
+  }
+  function saveObjectifsList(v) {
+    var news = [];
+    try { news = objCascade(v); } catch (e) {}
+    setJSON(OBJECTIFS_KEY, v);
+    try { objHistoSync(v); } catch (e) {}
+    if (news.length) {
+      var top = news[news.length - 1];
+      var msg = { court: '🍃 Objectif court terme (3 à 6 mois) atteint !', moyen: '🌿 Objectif moyen terme atteint, bravo !', long: '🌳 Objectif long terme atteint : ton arbre est au sommet !' }[top.level];
+      if (msg) setTimeout(function() { try { mhToast(msg); } catch (e) {} }, 700);
+    }
+  }
   function objAddGoal() {
     var list = getObjectifsList();
     list.push({ id: uid('og'), final: '', branches: [] });
@@ -8002,9 +8081,10 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     out += objSmarterHtml(g, b, sb);
     out += '<div class="obj-leaves">';
     (sb.actions||[]).forEach(function(a) {
-      out += '<div class="obj-leaf' + (a.done ? ' done' : '') + '" onclick="objToggleAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">🍃 ' + esc(a.text) + '<button onclick="event.stopPropagation();objRemoveAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">✕</button></div>';
+      out += '<div class="obj-leaf' + (a.done ? ' done' : '') + '" onclick="objToggleAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">🍃 ' + esc(a.text) + '<button title="Envoyer dans ma to-do liste" onclick="event.stopPropagation();objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">📋</button><button onclick="event.stopPropagation();objRemoveAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">✕</button></div>';
     });
     out += '</div>';
+    if ((sb.actions||[]).length) out += '<div style="margin-top:8px;"><button class="btn ghost sm" onclick="objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">📋 Envoyer mes actions du jour dans ma to-do</button></div>';
     out += '<div class="obj-ach" style="margin-top:10px;"><button class="btn sm" style="' + (sb.achieved ? 'background:#4F7358;color:#fff;' : '') + '" onclick="objToggleAchieved(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' + (sb.achieved ? '✓ Objectif atteint · annuler' : '✓ J\'ai atteint cet objectif') + '</button></div>';
     out += '<div class="add-row" style="margin-top:6px;"><input type="text" id="obj-add-action-' + sb.id + '" placeholder="Ajouter une action quotidienne…" onkeydown="if(event.key===\'Enter\')objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' +
       '<button class="btn sm" onclick="objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">➕</button></div>';
@@ -8114,9 +8194,29 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     var sb = (b.subbranches||[]).find(function(x){ return x.id === sbid; });
     if (!sb) return;
     var a = (sb.actions||[]).find(function(x){ return x.id === aid; });
-    if (a) a.done = !a.done;
+    if (a) { a.done = !a.done; a.doneAt = a.done ? new Date().toISOString() : ''; }
     saveObjectifsList(list);
     renderObjectifs();
+  }
+  // 📋 Envoyer une action quotidienne (ou toutes celles du jour) dans la to-do liste, une fois par jour.
+  function objFindSb(gid, bid, sbid) {
+    var list = getObjectifsList();
+    var g = list.find(function(x){ return x.id === gid; });
+    var b = g && (g.branches||[]).find(function(x){ return x.id === bid; });
+    var sb = b && (b.subbranches||[]).find(function(x){ return x.id === sbid; });
+    return sb || null;
+  }
+  function objTodoLabel(sb) { var t = String(sb.text || 'Mon objectif').trim(); return 'Objectif du jour · ' + (t.length > 40 ? t.slice(0, 39) + '…' : t); }
+  function objSendActions(gid, bid, sbid, aid) {
+    var sb = objFindSb(gid, bid, sbid); if (!sb) return;
+    var d = new Date().toISOString().slice(0, 10), items = [];
+    (sb.actions || []).forEach(function(a) {
+      if (aid ? a.id === aid : !a.done) items.push({ key: 'dq_' + sb.id + '_' + d + '_' + a.id, text: a.text, label: objTodoLabel(sb) });
+    });
+    if (!items.length) { mhToast('Ajoute d’abord une action quotidienne 🍃'); return; }
+    var added = arbreTodoUpsert(items);
+    if (!added) mhToast('✅ Déjà dans ta to-do liste d’aujourd’hui');
+    else if (items.length > 1) mhToast('✅ ' + added + ' actions du jour envoyées dans ta to-do liste');
   }
   function objRemoveAction(gid, bid, sbid, aid) {
     var list = getObjectifsList();
@@ -8131,21 +8231,75 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     renderObjectifs();
   }
 
+  function objBadge(o) { return o && o.achieved ? ' <span class="obj-lvl-done">✓ atteint</span>' : ''; }
+  function objProg(sbs) { if (!sbs.length) return ''; var n = sbs.filter(function(x) { return x.achieved; }).length; return ' <span class="obj-prog">' + n + '/' + sbs.length + ' à très court terme</span>'; }
+  // ── 🏆 Mes petites victoires : journal daté de tout ce qui a été fait pour réussir ses objectifs ──
+  var OBJ_HISTO_OPEN = false, OBJ_HISTO_FILTER = '', OBJ_HISTO_MAX = 40;
+  function objHistoFilter(v) { OBJ_HISTO_FILTER = v; OBJ_HISTO_MAX = 40; renderObjectifs(); }
+  function objHistoMore() { OBJ_HISTO_MAX += 40; renderObjectifs(); }
+  function objHistoEntries(list) {
+    var out = getObjHisto().map(function(e) { return e; });
+    var bySb = {};
+    (list || []).forEach(function(g) { (g.branches || []).forEach(function(b) { (b.subbranches || []).forEach(function(sb) { bySb[sb.id] = { g: g, sb: sb }; }); }); });
+    try {
+      todoGet().items.forEach(function(it) {
+        if (it.src !== 'arbre' || !it.done) return;
+        var m = /^arbre_dq_(.+)_(\d{4}-\d{2}-\d{2})_/.exec(String(it.srcKey || '')), hit = m && bySb[m[1]];
+        var txt = String(it.text || '').replace(/^🌳\s*/, '').replace(/\s*\([^()]*\)\s*$/, '');
+        out.push({ ref: 't_' + it.id, type: 'todo', level: 'todo', gid: hit ? hit.g.id : '', gtxt: hit ? String(hit.g.final || '').slice(0, 120) : '', sbid: hit ? hit.sb.id : '', ctx: hit ? String(hit.sb.text || '').slice(0, 120) : '', text: txt, at: it.doneAt || '' });
+      });
+    } catch (e) {}
+    out.sort(function(a, b) { var x = a.at || '', y = b.at || ''; if (!x && !y) return 0; if (!x) return 1; if (!y) return -1; return x < y ? 1 : -1; });
+    return out;
+  }
+  function objHistoHtml(list) {
+    var all = objHistoEntries(list);
+    var gname = {}; (list || []).forEach(function(g, i) { gname[g.id] = String(g.final || '').trim() || ('Objectif long terme ' + (i + 1)); });
+    var f = OBJ_HISTO_FILTER;
+    var arr = f ? all.filter(function(e) { return e.gid === f; }) : all;
+    var wk = new Date(Date.now() - 7 * 864e5).toISOString();
+    var nWeek = arr.filter(function(e) { return e.at && e.at >= wk; }).length;
+    var icons = { action: '🍃', todo: '✅', tres: '🌱', court: '🍃', moyen: '🌿', long: '🌳' };
+    var names = { action: 'Action faite', todo: 'Tâche du jour faite', tres: 'Objectif à très court terme atteint', court: 'Objectif 3 à 6 mois atteint', moyen: 'Objectif moyen terme atteint', long: 'Objectif long terme atteint' };
+    var h = '<details class="card obj-histo"' + (OBJ_HISTO_OPEN ? ' open' : '') + ' ontoggle="OBJ_HISTO_OPEN=this.open"><summary>🏆 Mes petites victoires <span class="obj-prog">' + all.length + '</span></summary>';
+    if (!all.length) {
+      h += '<p class="card-sub" style="margin:10px 0 0;">Dès que tu coches une action, que tu termines une tâche du jour ou que tu atteins un objectif, elle s’ajoute ici avec sa date. Tu pourras revenir sur chacune de tes victoires.</p></details>';
+      return h;
+    }
+    h += '<p class="card-sub" style="margin:10px 0 8px;">' + (nWeek ? '🌟 ' + nWeek + ' petite' + (nWeek > 1 ? 's' : '') + ' victoire' + (nWeek > 1 ? 's' : '') + ' ces 7 derniers jours. ' : '') + 'Regarde tout ce que tu as déjà accompli : chaque pas compte.</p>';
+    if ((list || []).length > 1) {
+      h += '<select class="obj-court-sel" onchange="objHistoFilter(this.value)"><option value="">Tous mes objectifs</option>' + list.map(function(g) { var n = gname[g.id]; return '<option value="' + g.id + '"' + (f === g.id ? ' selected' : '') + '>' + esc(n.length > 60 ? n.slice(0, 59) + '…' : n) + '</option>'; }).join('') + '</select>';
+    }
+    var shown = arr.slice(0, OBJ_HISTO_MAX), lastDay = '';
+    shown.forEach(function(e) {
+      var day = e.at ? new Date(e.at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Avant le journal des victoires';
+      if (day !== lastDay) { h += '<div class="obj-histo-day">' + esc(day.charAt(0).toUpperCase() + day.slice(1)) + '</div>'; lastDay = day; }
+      var ctx = e.ctx || (e.level === 'tres' ? '' : '');
+      var goal = !f && (list || []).length > 1 ? (gname[e.gid] || e.gtxt || '') : '';
+      h += '<div class="obj-histo-row"><span class="obj-histo-ic">' + (icons[e.level] || '✅') + '</span><div><div class="obj-histo-t">' + esc(e.text || '') + '</div><div class="obj-histo-s">' + esc(names[e.level] || '') + (ctx ? ' · ' + esc(ctx) : '') + (goal ? ' · 🌳 ' + esc(goal.length > 50 ? goal.slice(0, 49) + '…' : goal) : '') + '</div></div></div>';
+    });
+    if (arr.length > shown.length) h += '<div class="btn-row"><button class="btn ghost sm" onclick="objHistoMore()">Voir plus de victoires</button></div>';
+    h += '</details>';
+    return h;
+  }
   function renderObjectifs() {
     var el = document.getElementById('view-objectifs');
     if (!el) return;
     var list = getObjectifsList();
+    try { var jb = JSON.stringify(list); objCascade(list); if (JSON.stringify(list) !== jb) setJSON(OBJECTIFS_KEY, list); } catch (e) {}
+    try { objHistoSync(list); } catch (e) {}
     var out = '';
     out += backLinkHtml('developpement', '🌳 Travail intérieur');
     out += '<div class="section-head"><h2><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg></span> Mes objectifs</h2></div>';
     out += sharePrefsToggleHtml('objectifs', 'renderObjectifs');
     out += '<p class="intro-text">Comme un arbre 🌳 : la cime, c\'est ton objectif à long terme (dans 2, 3 ou 5 ans). Les branches sont tes objectifs à moyen terme (6 à 12 mois), puis à court terme (3 à 6 mois), puis à très court terme (les 15 prochains jours, ceux de ton arbre de croissance) — avec, au bout, les actions du quotidien qui te font grandir.</p>';
+    out += objHistoHtml(list);
     if (!list.length) {
       out += '<div class="card"><p class="card-sub">Tu n\'as pas encore d\'objectif — commence par en planter un 🌱 (tu peux aussi partir d\'un grand rêve, depuis <a href="#" onclick="showView(\'reves\',null);return false;" style="color:var(--brand);font-weight:700;">🌙 Rêves</a>).</p></div>';
     }
     list.forEach(function(g, gi) {
       out += '<div class="card">';
-      out += '<div class="section-head" style="margin-bottom:10px;"><h3 style="margin:0;">🌳 Objectif long terme ' + (gi+1) + '</h3><button class="action-del" onclick="objRemoveGoal(' + jsAttr(g.id) + ')">✕ Supprimer</button></div>';
+      out += '<div class="section-head" style="margin-bottom:10px;"><h3 style="margin:0;">🌳 Objectif long terme ' + (gi+1) + objBadge(g) + '</h3><button class="action-del" onclick="objRemoveGoal(' + jsAttr(g.id) + ')">✕ Supprimer</button></div>';
 
       out += '<div class="obj-crown"><div class="obj-crown-ic">🌳</div>';
       out += '<textarea id="obj-final-' + g.id + '" rows="2" placeholder="Ton objectif à long terme, dans 2, 3 ou 5 ans…" onblur="objSaveFinal(' + jsAttr(g.id) + ')" style="width:100%;">' + esc(g.final) + '</textarea>';
@@ -8155,7 +8309,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       out += '<div class="obj-branches">';
       (g.branches||[]).forEach(function(b) {
         out += '<div class="obj-branch">';
-        out += '<div class="obj-branch-label">🌿 Objectif moyen terme (6 à 12 mois)</div>';
+        out += '<div class="obj-branch-label">🌿 Objectif moyen terme (6 à 12 mois)' + objBadge(b) + '</div>';
         out += '<div style="display:flex;gap:6px;align-items:center;">';
         out += '<input type="text" id="obj-branch-' + b.id + '" value="' + esc(b.text) + '" placeholder="Une étape dans 6 à 12 mois…" onblur="objSaveBranchText(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')" style="flex:1;">';
         out += '<button class="action-del" onclick="objRemoveBranch(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')">✕</button>';
@@ -8166,7 +8320,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         (b.courts||[]).forEach(function(c, ci) {
           cids[c.id] = 1;
           out += '<div class="obj-court">';
-          out += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)</div>';
+          out += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)' + objBadge(c) + objProg((b.subbranches||[]).filter(function(x){ return x.courtId === c.id; })) + '</div>';
           out += '<div style="display:flex;gap:6px;align-items:center;">';
           out += '<input type="text" id="obj-court-' + c.id + '" value="' + esc(c.text) + '" placeholder="Une étape dans 3 à 6 mois…" onblur="objSaveCourtText(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')" style="flex:1;">';
           out += '<button class="action-del" onclick="objRemoveCourt(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">✕</button>';
