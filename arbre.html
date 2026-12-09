@@ -76,6 +76,8 @@ button.ghost{background:transparent;color:var(--accent)}
 .bn{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-size:12.5px;font-weight:700;margin-right:8px;vertical-align:1px}
 .tg{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-left:30px}
 .row.act{background:var(--bg);border-radius:10px;box-shadow:0 0 0 2px var(--accent)}
+.dq{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}.dqh{font-weight:700;font-size:14px;margin-bottom:6px}.dq input[type=text]{width:100%;margin:0 0 6px;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#fff)}
+.achli{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.achb{padding:3px 10px;font-size:12px}
 .what{margin:2px 0 10px;color:var(--ink);font-size:14px}.what b{font-weight:700}.what ul{margin:6px 0 0;padding-left:20px}.what li{margin:3px 0}
 .row .d{display:block;font-size:12px;font-weight:400;color:var(--muted)}
 .obj{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:var(--bg)}
@@ -135,7 +137,7 @@ body.ro #roBanner{display:block}body.ro #saveCard{display:none}
 .appn{font-size:12.5px;color:var(--accent);margin:4px 0 0}
 .obj input[readonly]{background:var(--track);cursor:default}
 .pstat{font-size:12.5px;color:var(--accent);margin:4px 0 0;font-weight:700}
-html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .treecard{top:8px}
+html.emb header{display:none}html.emb .treecard{position:relative;z-index:3;will-change:transform}html.emb svg.tree{max-height:none}@media (max-width:759px){html.emb svg.tree{max-height:calc(var(--pvh,800px)*.34)}html.emb #forest{max-height:calc(var(--pvh,800px)*.38)}}html.emb,html.emb body{overflow-y:hidden}html.emb body{padding-block:8px 28px}html.emb .treecard{top:8px}
 
 .rays{animation:spin 60s linear infinite;transform-origin:170px 195px}
 @media (prefers-reduced-motion:reduce){.flow,.drift,.rays{animation:none}}
@@ -237,12 +239,9 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
 
     <div class="side">
       <section class="card" aria-live="polite" data-m="court">
-        <h2>L'arbre dans son ensemble</h2>
-        <div class="score"><div class="big"><span id="avg">5,0</span><small> / 10</small></div><div class="verdict" id="verdict"></div></div>
-        <div class="sub">Tes points forts</div><div class="chips" id="top3"></div>
-        <div class="sub">À nourrir en priorité</div><div class="chips" id="low3"></div>
-        <div class="what" style="margin-top:14px"><b>L'ensemble de l'arbre : tes forces, tes faiblesses, tes barrières psychologiques.</b>
-          <p style="margin:6px 0">Pour construire une vie juste, il faut partir de ce que tu es vraiment, pas de ce que tu voudrais être. Un arbre ne peut pas pousser sur un sol qu'il ne connaît pas.</p>
+        <h2 style="font-style:italic">Construis ton arbre de croissance</h2>
+        <div class="what" style="margin-top:10px">
+                  <p style="margin:6px 0">Pour construire une vie juste, il faut partir de ce que tu es vraiment, pas de ce que tu voudrais être. Un arbre ne peut pas pousser sur un sol qu'il ne connaît pas.</p>
           <ul>
             <li><b>Connaître tes forces</b>, c'est savoir sur quoi t'appuyer. Ce sont elles qui te font avancer plus vite et qui nourrissent tes branches.</li>
             <li><b>Connaître tes faiblesses</b>, c'est savoir où tu perds de l'énergie. Tu peux alors les travailler, ou t'entourer de personnes qui sont fortes là où tu l'es moins.</li>
@@ -256,7 +255,8 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
 
       <section class="card" data-m="court">
         <h2>Les racines : mes objectifs</h2>
-        <p class="what"><b>Des objectifs à très court terme (dans les 15 jours), SMARTER.</b> Plus tes objectifs sont clairs, moins il y a de brouillard. Tous les jours, tu dois te fixer des objectifs. Chaque lettre cochée rend ton objectif meilleur et tes racines plus solides.</p>
+        <p class="what"><b>Des objectifs à très court terme (dans les 15 jours), SMARTER.</b> Plus tes objectifs sont clairs, moins il y a de brouillard.</p>
+        <p class="what" id="dqIntro"><b>Tous les jours, tu dois te fixer des objectifs.</b> Pour chacun de tes objectifs à très court terme, choisis 2 à 3 objectifs pour aujourd'hui et envoie-les dans ta to-do du jour.</p>
         <div class="goal" id="objGo" hidden>
           <b>Tes racines se construisent avec tes objectifs.</b>
           <p style="margin:6px 0 8px">Tu n'as pas encore défini d'objectifs. Commence par les écrire dans ta section Objectifs : ce sont tes objectifs à très court terme, ceux des 15 prochains jours.</p>
@@ -313,6 +313,16 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
         <textarea id="plan_first" rows="3" placeholder="Par exemple : mardi à 18 h, je bloque 30 minutes pour…"></textarea><div class="pstat" id="ps_first"></div>
       </section>
 
+      <section class="card" id="scoreCard" data-m="court" aria-live="polite">
+        <h2>La note de ton arbre</h2>
+        <p class="note" id="scoreHint"></p>
+        <div id="scoreBox" hidden>
+          <div class="score"><div class="big"><span id="avg">5,0</span><small> / 10</small></div><div class="verdict" id="verdict"></div></div>
+          <div class="sub">Tes points forts</div><div class="chips" id="top3"></div>
+          <div class="sub">À nourrir en priorité</div><div class="chips" id="low3"></div>
+        </div>
+      </section>
+
       <section class="card" id="saveCard" data-m="court hist">
         <h2>Dater mon arbre</h2>
         <p class="what">Garde une trace de ton arbre d'aujourd'hui. Tu pourras le revoir plus tard et voir comment il a évolué.</p>
@@ -356,10 +366,10 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     {k:'pro',label:'Domaine pro',g:'CL'},{k:'couple',label:'Couple',d:'Tout dépend de comment je vis la situation. Si je suis célibataire et que je le vis bien, c\'est ok.',g:'CR'},
     {k:'famille',label:'Relations familiales et sociales',g:'DR'},{k:'sante',label:'Santé et énergie',g:'DL'}];
   var CEN=[{k:'cenL',g:'CENL',cen:true},{k:'cenR',g:'CENR',cen:true},{k:'cenC',cen:true}];
-  var SM=['Spécifique','Mesurable','Atteignable','Réaliste','Temporel','Évalué','Réajusté'];
+  var SM=['Spécifique','Mesurable','Atteignable','Réaliste','Temporel','Excitant','Récompense'];
   var NOB=5,NOB_MIN=3;
   var BCOL=['#C9694A','#5E7F4E','#C7902B','#4F76A0','#85578A','#2F8580','#B04F73','#7A6A48'];
-  var DEF={v:{},pos:50,don:5,rec:5,txt:{forces:'',faiblesses:'',actions:''},ob:[],nob:NOB_MIN,t:{tronc:0,br:0,dr:0,env:0},br:{},plan:{},man:{},sent:{}};
+  var DEF={v:{},pos:50,don:5,rec:5,txt:{forces:'',faiblesses:'',actions:''},ob:[],nob:NOB_MIN,t:{tronc:0,br:0,dr:0,env:0,pos:0},br:{},plan:{},man:{},sent:{}};
   for(var oi=0;oi<NOB;oi++)DEF.ob.push({t:'',sm:[]});
   BR.map(function(b){return b.k;}).concat(['racines','tronc','env']).forEach(function(k){DEF.v[k]=5;});
   var S=load();
@@ -370,8 +380,8 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     if(o.txt)Object.keys(s.txt).forEach(function(k){if(typeof o.txt[k]==='string')s.txt[k]=o.txt[k];});
     if(Array.isArray(o.ob)){o.ob.slice(0,NOB).forEach(function(x,i){if(x&&typeof x.t==='string')s.ob[i].t=x.t;if(x&&Array.isArray(x.sm))s.ob[i].sm=x.sm.filter(function(j){return j>=0&&j<SM.length;});});}
     else{if(o.txt&&typeof o.txt.objectifs==='string')s.ob[0].t=o.txt.objectifs;if(Array.isArray(o.sm))s.ob[0].sm=o.sm.filter(function(i){return i>=0&&i<SM.length;});}
-    if(o.t&&typeof o.t==='object'){['tronc','br','dr','env'].forEach(function(k){s.t[k]=o.t[k]?1:0;});}
-    else{s.t.tronc=(s.txt.actions.trim()||s.v.tronc!==5)?1:0;s.t.br=BR.some(function(b){return s.v[b.k]!==5;})?1:0;s.t.dr=(s.don!==5||s.rec!==5)?1:0;s.t.env=(s.v.env!==5)?1:0;}
+    if(o.t&&typeof o.t==='object'){['tronc','br','dr','env'].forEach(function(k){s.t[k]=o.t[k]?1:0;});s.t.pos=(o.t.pos||s.pos!==50)?1:0;}
+    else{s.t.tronc=(s.txt.actions.trim()||s.v.tronc!==5)?1:0;s.t.br=BR.some(function(b){return s.v[b.k]!==5;})?1:0;s.t.dr=(s.don!==5||s.rec!==5)?1:0;s.t.env=(s.v.env!==5)?1:0;s.t.pos=(s.pos!==50)?1:0;}
     if(o.br&&typeof o.br==='object'){BR.forEach(function(b){s.br[b.k]=o.br[b.k]?1:0;});}
     else{BR.forEach(function(b){s.br[b.k]=(s.v[b.k]!==5)?1:0;});}
     if(o.plan&&typeof o.plan==='object'){Object.keys(o.plan).forEach(function(k){if(typeof o.plan[k]==='string')s.plan[k]=o.plan[k].slice(0,800);});}
@@ -486,7 +496,9 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     var ph=['Mon objectif des 3 prochains mois…','Un deuxième objectif…','Un troisième objectif…','Un quatrième objectif (facultatif)…','Un cinquième objectif (facultatif)…'];
     $('objList').innerHTML=S.ob.map(function(x,i){return '<div class="obj" id="obj'+i+'"><div class="top"><span>Objectif '+(i+1)+'</span><span class="st" id="obst'+i+'"></span></div>'
       +'<input type="text" id="obt'+i+'" data-ob="'+i+'" maxlength="160" placeholder="'+esc(ph[i])+'" aria-label="Objectif '+(i+1)+'">'
-      +'<div class="appn" id="obap'+i+'"></div><div class="sml" role="group" aria-label="Méthode SMARTER, objectif '+(i+1)+'">'+SM.map(function(w,j){return '<label title="'+w+'"><input type="checkbox" data-obsm="'+i+':'+j+'" id="obs'+i+'_'+j+'" aria-label="'+w+'"><span>'+w.charAt(0)+'</span></label>';}).join('')+'</div></div>';}).join('');
+      +'<div class="appn" id="obap'+i+'"></div><div class="sml" role="group" aria-label="Méthode SMARTER, objectif '+(i+1)+'">'+SM.map(function(w,j){return '<label title="'+w+'"><input type="checkbox" data-obsm="'+i+':'+j+'" id="obs'+i+'_'+j+'" aria-label="'+w+'"><span>'+w.charAt(0)+'</span></label>';}).join('')+'</div>'
+      +'<div class="dq" id="dq'+i+'" hidden><div class="dqh">Mes 2 à 3 objectifs du jour</div>'+[0,1,2].map(function(n){return '<input type="text" id="dq'+i+'_'+n+'" maxlength="140" placeholder="Objectif du jour '+(n+1)+'" aria-label="Objectif du jour '+(n+1)+' pour l\'objectif '+(i+1)+'">';}).join('')
+      +'<div class="actions" style="margin-top:8px"><button type="button" class="ghost" data-dqsend="'+i+'">Envoyer dans ma to-do du jour</button></div><div class="pstat" id="dqs'+i+'"></div></div></div>';}).join('');
     $('smLegend').textContent=SM.map(function(w){return w.charAt(0)+' = '+w;}).join(' · ');
   }
   function rowHtml(id,label,d,n){return '<div class="row"'+(n?' data-br="'+n.k+'"':'')+'><label for="'+id+'">'+(n?'<span class="bn" style="background:'+n.c+'">'+n.i+'</span>':'')+esc(label)+(n?'<span class="tg" id="tg_'+n.k+'">à faire pousser : bouge le curseur</span>':'')+(d?'<span class="d">'+esc(d)+'</span>':'')+'</label><input type="range" id="'+id+'" min="1" max="10" step="1"><output id="o_'+id+'" for="'+id+'">5/10</output></div>';}
@@ -648,6 +660,19 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     if(red||!window.requestAnimationFrame){tiltCur=t;apply();return;}
     if(tiltRaf)return;
     (function step(){tiltCur+=(tiltTgt-tiltCur)*0.14;if(Math.abs(tiltTgt-tiltCur)<0.02){tiltCur=tiltTgt;tiltRaf=0;apply();return;}apply();tiltRaf=requestAnimationFrame(step);})();}
+  function missingLines(){var m=[],i;
+    if(!S.txt.forces.trim())m.push('Mes forces');if(!S.txt.faiblesses.trim())m.push('Mes faiblesses');
+    for(i=0;i<S.nob;i++)if(!String(S.ob[i].t||'').trim()){m.push('Objectif '+(i+1));}
+    if(!S.t.pos)m.push('La sève');
+    if(!S.txt.actions.trim())m.push('Mes actions');if(!S.t.tronc)m.push('Le tronc');
+    BR.forEach(function(b){if(!S.br[b.k])m.push(b.label);});
+    if(!S.t.dr)m.push('Donner et recevoir');if(!S.t.env)m.push('L\'environnement');
+    var pl=planItems().sort(function(x,y){return x.s-y.s;}).slice(0,3);pl.forEach(function(x){if(!String(S.plan[x.k]||'').trim())m.push('Plan : '+x.label);});
+    if(!String(S.plan.first||'').trim())m.push('Ma toute première action');
+    return m;}
+  function scoreSync(){var box=$('scoreBox'),hint=$('scoreHint');if(!box||!hint)return;var m=missingLines();
+    if(m.length){box.hidden=true;hint.hidden=false;hint.textContent='Ta note apparaîtra ici quand tu auras rempli chaque ligne ('+(m.length>1?'il en reste '+m.length:'il en reste 1')+').';}
+    else{box.hidden=false;hint.hidden=true;}}
   function update(){
     S.v.racines=racinesScore();
     growStart();
@@ -689,6 +714,7 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     function chip(x){return '<span class="chip"><i style="background:'+appleCol(x.s)+'"></i>'+esc(x.label)+' · '+x.s+'</span>';}
     $('top3').innerHTML=it.slice(0,3).map(chip).join('');
     $('low3').innerHTML=it.slice().reverse().slice(0,3).map(chip).join('');
+    scoreSync();
     $('posNote').textContent='Sève : '+pos+' % positives, '+neg+' % négatives. Note de la sève : '+fmt(sapScore())+'/10.';
     var bs=balScore();$('balNote').textContent=S.don===S.rec?'Donner et recevoir sont parfaitement équilibrés : '+fmt(bs)+'/10.':(S.don>S.rec?'Tu donnes plus que tu ne reçois':'Tu reçois plus que tu ne donnes')+' : équilibre '+fmt(bs)+'/10.'+(Math.abs(S.don-S.rec)>=2?' Ton arbre penche et les racines du côté « '+(S.don>S.rec?'recevoir':'donner')+' » se nécrosent et se déracinent.':'');
   }
@@ -705,7 +731,7 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
   function syncObj(){
     var none=!S.ob.slice(0,S.nob).some(function(x){return x.t.trim().length>0;});$('objGo').hidden=!none;
     S.ob.forEach(function(x,i){var box=$('obj'+i);box.style.display=i<S.nob?'':'none';
-      var inp=$('obt'+i);if(inp)inp.readOnly=!!EMB;
+      var inp=$('obt'+i);if(inp)inp.readOnly=!!EMB;var dq=$('dq'+i);if(dq)dq.hidden=!(EMB&&!RO&&x.t.trim());
       SM.forEach(function(w,j){var lb=$('obs'+i+'_'+j);if(lb&&lb.parentNode)lb.parentNode.style.display=(EMB&&x.app&&x.app.indexOf(j)>=0)?'none':'';});
       var ap=$('obap'+i);if(ap){var L=(EMB&&x.app)?x.app.map(function(j){return SM[j].charAt(0)+(j===6?'2':'');}):[];ap.textContent=L.length?'Déjà détaillé dans ton onglet Objectifs : '+x.app.map(function(j){return SM[j];}).join(', ')+'.':'';}
       var st=$('obst'+i);st.textContent=x.t.trim()||x.sm.length?x.sm.length+'/'+SM.length+' · '+obWord(x):x.sm.length+'/'+SM.length;st.className='st'+(obDone(x)?' ok':'');});
@@ -726,7 +752,7 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     if(id==='v_env')S.t.env=1;
     if(id.indexOf('v_')===0){S.v[id.slice(2)]=+t.value;setRange(id,+t.value);}
     else if(id==='don'||id==='rec'){S[id]=+t.value;setRange(id,+t.value);}
-    else if(id==='pos'){S.pos=+t.value;t.style.setProperty('--p',S.pos+'%');$('posOut').textContent=S.pos+' %';}
+    else if(id==='pos'){S.t.pos=1;S.pos=+t.value;t.style.setProperty('--p',S.pos+'%');$('posOut').textContent=S.pos+' %';}
     else if(S.txt.hasOwnProperty(id)){S.txt[id]=t.value;}
     else if(id.indexOf('plan_')===0){S.plan[id.slice(5)]=t.value.slice(0,800);}
     else if(t.dataset&&t.dataset.ob!=null){S.ob[+t.dataset.ob].t=t.value;}
@@ -761,7 +787,7 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
   prep();prepDome();build();buildWeather();syncControls();update();
   /* ===== Objectifs court terme venant de l'appli ===== */
   function smIdx(sb){var a=Array.isArray(sb.smarter)?sb.smarter:[],r=[];for(var i=0;i<SM.length;i++){if(String(a[i]||'').trim())r.push(i);}return r;}
-  function sbDone(sb){var a=sb.actions||[];return a.length>0&&a.every(function(x){return x.done;});}
+  function sbDone(sb){return !!sb.achieved;}
   function appShort(){var L=[];(APP.goals||[]).forEach(function(g){(g.branches||[]).forEach(function(b){(b.subbranches||[]).forEach(function(sb){if(String(sb.text||'').trim())L.push({sb:sb,b:b,g:g});});});});
     return L.filter(function(x){return !sbDone(x.sb);}).concat(L.filter(function(x){return sbDone(x.sb);}));}
   function deriveOb(){if(!EMB||RO||isAuto())return;var L=appShort();
@@ -876,14 +902,14 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
     svg.innerHTML=h;
     var cap=$('forestCap');cap.textContent=F.n?(F.cent?'Ta forêt compte '+F.cent+' arbre'+(F.cent>1?'s':'')+' centenaire'+(F.cent>1?'s':'')+'.':(F.grown?F.grown+' arbre'+(F.grown>1?'s ont':' a')+' déjà grandi.':'Tes arbres sont plantés : ils grandiront à chaque objectif réalisé.')):'Ta forêt attend ses premiers arbres.';
     requestAnimationFrame(function(){requestAnimationFrame(function(){Array.prototype.forEach.call(svg.querySelectorAll('.fg.pre'),function(g){g.classList.remove('pre');});});});
-    var box=$('autoCard'),b='<h2>Ma forêt</h2><p class="what"><b>Tous tes objectifs sont liés.</b> Chaque objectif à très court terme (15 jours) plante un petit arbre. Quand tous les objectifs à très court terme d\'un objectif à 3-6 mois sont réalisés, tous ses arbres grandissent. Puis ils grandissent encore quand l\'objectif à 6-12 mois est réalisé, et enfin avec ton objectif à long terme : ta forêt devient un bois d\'arbres centenaires.</p>';
+    var box=$('autoCard'),b='<h2>Ma forêt</h2><p class="what"><b>Tous tes objectifs sont liés.</b> Chaque objectif à très court terme (15 jours) plante un petit arbre. Quand tu as atteint un objectif à très court terme, appuie sur « ✓ Objectif atteint » dans la liste. Quand tous les objectifs à très court terme d\'un objectif à 3-6 mois sont réalisés, tous ses arbres grandissent. Puis ils grandissent encore quand l\'objectif à 6-12 mois est réalisé, et enfin avec ton objectif à long terme : ta forêt devient un bois d\'arbres centenaires.</p>';
     if(!F.n){b+='<div class="goal"><b>Rien n\'est encore planté.</b><p style="margin:6px 0 8px">'+(EMB?'Écris un objectif à très court terme dans ton onglet Objectifs : il plantera ton premier arbre.':'Ta forêt se forme avec les objectifs de l\'application co-NAÎTRE.')+'</p>'+(EMB?'<button type="button" class="btn" id="autoGo">Aller à mes objectifs</button>':'')+'</div>';}
     else{b+='<div class="fstats"><div><b>'+F.n+'</b><span>arbre'+(F.n>1?'s':'')+' planté'+(F.n>1?'s':'')+'</span></div><div><b>'+F.grown+'</b><span>ont grandi</span></div><div><b>'+F.cent+'</b><span>centenaire'+(F.cent>1?'s':'')+'</span></div></div>';
       F.goals.forEach(function(gl){if(!gl.moy.length&&!gl.label)return;
         b+='<div class="flg"><div class="lv">'+(gl.ok?'<span class="ok">✓ </span>':'')+esc(gl.label||'Objectif à long terme sans titre')+' <small style="font-weight:600;color:var(--muted)">(2-5 ans)</small></div><ul class="fl">';
         gl.moy.forEach(function(m){b+='<li><span class="'+(m.ok?'ok':'wip')+'">'+(m.ok?'✓ ':'○ ')+esc(m.label||'Objectif à 6-12 mois sans titre')+'</span> <small>(6-12 mois)</small><ul>';
           m.units.forEach(function(u){if(u.c){b+='<li><span class="'+(u.ok?'ok':'wip')+'">'+(u.ok?'✓ ':'○ ')+esc(u.label)+'</span> <small>(3-6 mois)</small><ul>';}
-            u.subs.forEach(function(sb){var d=sbDone(sb);b+='<li>'+(d?'<span class="ok">🌱 ✓ ':'<span class="wip">🌱 ')+esc(txt(sb))+'</span></li>';});
+            u.subs.forEach(function(sb){var d=sbDone(sb);b+='<li class="achli">'+(d?'<span class="ok">🌱 ✓ ':'<span class="wip">🌱 ')+esc(txt(sb))+'</span>'+(EMB&&!RO?' <button type="button" class="ghost small achb" data-ach="'+esc(sb.id)+'" data-val="'+(d?'0':'1')+'">'+(d?'Annuler':'✓ Objectif atteint')+'</button>':'')+'</li>';});
             if(u.c)b+='</ul></li>';});
           b+='</ul></li>';});
         b+='</ul></div>';});
@@ -931,10 +957,24 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
   /* ===== Chaque action écrite part dans la to-do de l'appli ===== */
   function planLabel(k){return k==='first'?'Ma toute première action':((planItems().filter(function(x){return x.k===k;})[0]||{}).label||k);}
   function planChips(){if(!EMB)return;Object.keys(S.plan).concat(['first']).forEach(function(k){var c=$('ps_'+k);if(!c)return;var v=String(S.plan[k]||'').trim();c.textContent=(v&&S.sent[k]===v)?'✓ Envoyée dans ta to-do liste':'';});}
+  function sendDaily(i){if(!EMB||RO)return;var x=S.ob[i],items=[],d=todayISO(),k=x.id||('o'+i),lab='Objectif du jour · '+(x.t.length>40?x.t.slice(0,39)+'…':x.t);
+    [0,1,2].forEach(function(n){var e=$('dq'+i+'_'+n),v=e?e.value.trim():'';if(v)items.push({key:'dq_'+k+'_'+d+'_'+n,text:v,label:lab});});
+    var st=$('dqs'+i);if(!items.length){if(st)st.textContent='Écris au moins un objectif du jour.';return;}
+    toParent({type:'todo',items:items});
+    [0,1,2].forEach(function(n){var e=$('dq'+i+'_'+n);if(e)e.value='';});
+    if(st)st.textContent='✓ '+items.length+' objectif'+(items.length>1?'s':'')+' envoyé'+(items.length>1?'s':'')+' dans ta to-do du jour'+(items.length<2?' (pense à en choisir 2 ou 3)':'')+'.';}
+  var VP={top:0,vh:800},stickRaf=0;
+  function stick(){if(!EMB)return;if(stickRaf)return;stickRaf=requestAnimationFrame(function(){stickRaf=0;
+    Array.prototype.forEach.call(document.querySelectorAll('.treecard'),function(c){if(c.offsetParent===null){c.style.transform='';return;}
+      c.style.transform='';var par=c.parentElement,pr=par.getBoundingClientRect(),cr=c.getBoundingClientRect(),
+        t=VP.top+8-cr.top,mx=Math.max(0,pr.bottom-cr.bottom);t=Math.max(0,Math.min(mx,t));
+      c.style.transform=t>0?'translateY('+t.toFixed(1)+'px)':'';});});}
   function sendTodo(k,val){if(!EMB||RO||isAuto())return;val=String(val||'').trim();if(!val||S.sent[k]===val)return;S.sent[k]=val;
     toParent({type:'todo',items:[{key:'plan_'+k,text:val,label:planLabel(k)}]});save();planChips();}
   document.addEventListener('change',function(ev){var t=ev.target;if(t&&t.id&&t.id.indexOf('plan_')===0)sendTodo(t.id.slice(5),t.value);});
   document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest)return;
+    var ab=t.closest('[data-ach]');if(ab){var sid=ab.getAttribute('data-ach'),val=ab.getAttribute('data-val')==='1';APP.goals.forEach(function(g){(g.branches||[]).forEach(function(b){(b.subbranches||[]).forEach(function(x){if(x.id===sid){x.achieved=val;x.achievedAt=val?todayISO():'';}});});});toParent({type:'achieve',sbid:sid,value:val});renderForest();return;}
+    var dqb=t.closest('[data-dqsend]');if(dqb){sendDaily(+dqb.getAttribute('data-dqsend'));return;}
     var b=t.closest('#modeTabs button');if(b){modeSet(b.dataset.mode);return;}
     var v=t.closest('[data-hview]');if(v){previewOn(v.getAttribute('data-hview'));return;}
     var d=t.closest('[data-hdel]');if(d){var id=d.getAttribute('data-hdel');if(d.dataset.sure==='1'){HIST=HIST.filter(function(x){return x.id!==id;});histSave();histRender();}else{d.dataset.sure='1';d.textContent='Confirmer la suppression';setTimeout(function(){d.dataset.sure='';d.textContent='Supprimer';},4000);}}});
@@ -942,9 +982,13 @@ html.emb header{display:none}html.emb body{padding-block:8px 28px}html.emb .tree
   $('roBack').addEventListener('click',function(){modeSet('court');});
   $('roHist').addEventListener('click',function(){modeSet('hist');});
   window.addEventListener('message',function(ev){var d=ev.data;if(!d||d.arbre!==1)return;
+    if(d.type==='vp'){VP.top=+d.top||0;VP.vh=+d.vh||800;document.documentElement.style.setProperty('--pvh',VP.vh+'px');stick();return;}
+    if(d.type==='goals'){APP.goals=d.goals||[];if(MODE==='foret')renderForest();return;}
     if(d.type==='init'){APP.goals=d.goals||[];HIST=Array.isArray(d.hist)?d.hist:[];if(d.state&&!INITED)S=parseState(d.state);INITED=true;
       deriveOb();syncControls();update();if(MODE==='hist')histRender();if(MODE==='foret')renderForest();save();}});
-  if(EMB){toParent({type:'ready'});}else{histLoad();}
+  if(EMB){toParent({type:'ready'});
+    var rh=0,rt=null;function repH(){clearTimeout(rt);rt=setTimeout(function(){var cs=getComputedStyle(document.body),h=Math.ceil(document.body.getBoundingClientRect().height+(parseFloat(cs.marginTop)||0)+(parseFloat(cs.marginBottom)||0));if(h>0&&Math.abs(h-rh)>1){rh=h;toParent({type:'height',h:h});}stick();},50);}
+    if(window.ResizeObserver)new ResizeObserver(repH).observe(document.body);window.addEventListener('load',repH);window.addEventListener('resize',repH);repH();}else{histLoad();}
   $('snapDate').value=todayISO();
 
   try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){BR.forEach(function(b){var o=BE[b.k];try{o.tw=o.tx.getComputedTextLength()||o.tw;}catch(e){}});update();});}catch(e){}

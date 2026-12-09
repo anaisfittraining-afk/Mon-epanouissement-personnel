@@ -3325,7 +3325,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     if (arbreLocked()) { el.innerHTML = arbreLockedHtml(); return; }
     var h = Math.max(560, (window.innerHeight || 800) - 150);
     el.innerHTML = backLinkHtml('developpement', '🌳 Travail intérieur') + sharePrefsToggleHtml('arbre', 'renderArbre') +
-      '<iframe id="arbreFrame" title="Mon arbre de croissance" src="arbre.html?app=1" style="width:100%;height:' + h + 'px;border:0;border-radius:16px;background:transparent;display:block;"></iframe>';
+      '<iframe id="arbreFrame" title="Mon arbre de croissance" src="arbre.html?app=1" scrolling="no" style="width:100%;height:' + h + 'px;border:0;border-radius:16px;background:transparent;display:block;"></iframe>';
   }
   function arbreSend(msg) {
     try {
@@ -3357,6 +3357,15 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     todoSave(o);
     if (added) mhToast('✅ Ton action est dans ta to-do liste');
   }
+  function arbreVp() {
+    var f = document.getElementById('arbreFrame'); if (!f) return;
+    var r = f.getBoundingClientRect();
+    arbreSend({ type: 'vp', top: Math.max(0, -r.top), vh: window.innerHeight || 800 });
+  }
+  var arbreVpRaf = 0;
+  function arbreVpSoon() { if (arbreVpRaf) return; arbreVpRaf = requestAnimationFrame(function() { arbreVpRaf = 0; arbreVp(); }); }
+  window.addEventListener('scroll', arbreVpSoon, { passive: true });
+  window.addEventListener('resize', arbreVpSoon);
   window.addEventListener('message', function(ev) {
     var d = ev.data;
     if (!d || d.arbre !== 1) return;
@@ -3364,12 +3373,20 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     if (!f || ev.source !== f.contentWindow) return;
     if (d.type === 'ready') {
       arbreSend({ type: 'init', goals: getObjectifsList(), hist: getJSON(ARBRE_HIST_KEY, []), state: getJSON(ARBRE_KEY, null) });
+      arbreVpSoon();
     } else if (d.type === 'save') {
       if (d.state && typeof d.state === 'object') { if (d.summary && typeof d.summary === 'object') d.state.sum = d.summary; setJSON(ARBRE_KEY, d.state); }
     } else if (d.type === 'hist') {
       if (Array.isArray(d.hist)) setJSON(ARBRE_HIST_KEY, d.hist);
     } else if (d.type === 'todo') {
       arbreTodoUpsert(d.items);
+    } else if (d.type === 'achieve') {
+      var al = getObjectifsList();
+      al.forEach(function(g2) { (g2.branches||[]).forEach(function(b2) { (b2.subbranches||[]).forEach(function(s2) { if (s2.id === d.sbid) { s2.achieved = !!d.value; s2.achievedAt = d.value ? new Date().toISOString().slice(0, 10) : ''; } }); }); });
+      saveObjectifsList(al);
+      if (d.value) mhToast('🌱 Objectif atteint : ton arbre grandit');
+    } else if (d.type === 'height') {
+      var hh = Math.round(+d.h || 0); if (hh > 200 && hh < 20000) { f.style.height = hh + 'px'; arbreVpSoon(); }
     } else if (d.type === 'goto') {
       if (d.view === 'objectifs') showView('objectifs', null);
     }
@@ -7988,6 +8005,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       out += '<div class="obj-leaf' + (a.done ? ' done' : '') + '" onclick="objToggleAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">🍃 ' + esc(a.text) + '<button onclick="event.stopPropagation();objRemoveAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">✕</button></div>';
     });
     out += '</div>';
+    out += '<div class="obj-ach" style="margin-top:10px;"><button class="btn sm" style="' + (sb.achieved ? 'background:#4F7358;color:#fff;' : '') + '" onclick="objToggleAchieved(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' + (sb.achieved ? '✓ Objectif atteint · annuler' : '✓ J\'ai atteint cet objectif') + '</button></div>';
     out += '<div class="add-row" style="margin-top:6px;"><input type="text" id="obj-add-action-' + sb.id + '" placeholder="Ajouter une action quotidienne…" onkeydown="if(event.key===\'Enter\')objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' +
       '<button class="btn sm" onclick="objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">➕</button></div>';
     out += '</div>'; // .obj-subbranch
@@ -8011,8 +8029,8 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     { l: 'A', n: 'Atteignable', q: 'Est-ce un défi à ma portée ? Quels moyens ai-je déjà ?' },
     { l: 'R', n: 'Réaliste', q: 'Est-ce réaliste avec ma vie, mon temps et mon énergie en ce moment ?' },
     { l: 'T', n: 'Temporel', q: 'Pour quand ? Quelle date de début, quelle date de fin ?' },
-    { l: 'E', n: 'Évalué', q: 'Quand et comment je fais le point sur mes progrès ?' },
-    { l: 'R', n: 'Réajusté', q: 'Que je change si ça ne se passe pas comme prévu ?' }
+    { l: 'E', n: 'Excitant', q: 'Qu\'est-ce qui m\'enthousiasme dans cet objectif ? Pourquoi j\'ai envie de le faire ?' },
+    { l: 'R', n: 'Récompense', q: 'Comment je me récompense quand je l\'atteins ?' }
   ];
   var objSmarterOpen = {};
   function objSmarterCount(sb) {
@@ -8075,6 +8093,17 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     sb.actions.push({ id: uid('oa'), text: text, done: false });
     saveObjectifsList(list);
     renderObjectifs();
+  }
+  function objToggleAchieved(gid, bid, sbid) {
+    var list = getObjectifsList();
+    var g = list.find(function(x){ return x.id === gid; });
+    var b = g && (g.branches||[]).find(function(x){ return x.id === bid; });
+    var sb = b && (b.subbranches||[]).find(function(x){ return x.id === sbid; });
+    if (!sb) return;
+    sb.achieved = !sb.achieved; sb.achievedAt = sb.achieved ? new Date().toISOString().slice(0, 10) : '';
+    saveObjectifsList(list);
+    renderObjectifs();
+    if (sb.achieved) mhToast('🌱 Objectif atteint : ton arbre grandit');
   }
   function objToggleAction(gid, bid, sbid, aid) {
     var list = getObjectifsList();
