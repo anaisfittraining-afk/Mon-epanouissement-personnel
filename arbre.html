@@ -631,12 +631,12 @@ html.emb header{display:none}html.emb .treecard{position:relative;z-index:3;will
     $('drTxtG').style.opacity=dr?1:0;$('scale').style.opacity=dr?1:0;
     $('weather').style.opacity=S.t.env?1:0;$('envChip').style.opacity=S.t.env?1:0;
   }
-  function setObjFog(){var n=nSmarter(),L=Math.min(NOB,clarity()),f=(NOB-L)/NOB,pc=Math.round(L/NOB*100);if(isAuto()){f=1-AU.P;pc=Math.round(AU.P*100);}
+  function setObjFog(){var n=nSmarter(),w=obWritten(),den=w.length,L=den?clarity()/den:0,f=1-L,pc=Math.round(L*100);if(isAuto()){f=1-AU.P;pc=Math.round(AU.P*100);}
     WX.ofog.setAttribute('opacity',(0.82*f).toFixed(2));$('crown').style.opacity=(1-0.35*f).toFixed(2);
     var sil=$('sil');if(sil)sil.setAttribute('class',(isAuto()||(S.txt.forces.trim()&&S.txt.faiblesses.trim()))?'solid':'');
     applyStages();
     var fb=$('fogFill');if(fb)fb.style.width=pc+'%';
-    $('objNote').textContent=n+' objectif'+(n>1?'s':'')+' SMARTER sur '+NOB+' · clarté de tes objectifs : '+pc+' %'+(pc>=100?' : plus aucun brouillard.':pc===0?' : ton arbre est dans le brouillard complet.':' : le brouillard se lève à chaque lettre cochée.');}
+    $('objNote').textContent=n+' objectif'+(n>1?'s':'')+' SMARTER sur '+(den||NOB_MIN)+' · clarté de tes objectifs : '+pc+' %'+(pc>=100?' : plus aucun brouillard.':pc===0?' : ton arbre est dans le brouillard complet.':' : le brouillard se lève à chaque lettre cochée.');}
   function setWeather(e){
     var cold=clamp((6-e)/5,0,1);
     WX.tint.setAttribute('opacity',(0.3*cold).toFixed(2));
