@@ -3438,7 +3438,10 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       saveObjectifsList(al);
       if (d.value) mhToast('🌱 Objectif atteint : ton arbre grandit');
     } else if (d.type === 'height') {
-      var hh = Math.round(+d.h || 0); if (hh > 200 && hh < 20000) { f.style.height = hh + 'px'; arbreVpSoon(); }
+      var hh = Math.round(+d.h || 0), cur0 = parseInt(f.style.height, 10) || 0;
+      // Ne jamais laisser un redimensionnement de l'arbre ramener la page en haut : on ignore les petits
+      // rétrécissements et, si la page a bougé malgré tout, on la remet où la cliente était.
+      if (hh > 200 && hh < 20000 && (hh > cur0 || cur0 - hh >= 40)) { var y0 = window.pageYOffset || 0; f.style.height = hh + 'px'; if (y0 > 80 && Math.abs((window.pageYOffset || 0) - y0) > 2) { try { window.scrollTo(0, y0); } catch (es) {} } arbreVpSoon(); }
     } else if (d.type === 'goto') {
       if (d.view === 'objectifs') showView('objectifs', null);
     }
@@ -5431,6 +5434,47 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   ];
   var MEAL_TYPES = [ { id: 'sain', ic: '✅', title: 'Sain' }, { id: 'plaisir', ic: '🍰', title: 'Plaisir' }, { id: 'horsplan', ic: '⚠️', title: 'Hors plan' }, { id: 'poison', ic: '☠️', title: '20% Poison' } ];
 
+  // Repas EN PLUS (au-delà des 5 repas de base) : pour les femmes qui mangent plus de 5 fois par jour.
+  // Ils sont rangés dans le même jour que les autres, sous les clés x1…x6 (même format { t, ty, u }),
+  // donc ils se synchronisent, se sauvegardent et partent dans le bilan exactement comme les autres.
+  var ALIM_EXTRA_MAX = 6;
+  function alimExtraList(dayMeals) {
+    var out = [];
+    for (var i = 1; i <= ALIM_EXTRA_MAX; i++) {
+      var c = dayMeals && dayMeals['x' + i];
+      if (c && !c.h) out.push({ id: 'x' + i, label: '🍴 En plus ' + (out.length + 1), ph: 'Repas en plus…', extra: true });
+    }
+    return out;
+  }
+  function alimAllMeals(dayMeals) { return SEM_MEALS.concat(alimExtraList(dayMeals)); }
+  function alimRerenderMeals() {
+    try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (eb) {}
+    var y = window.pageYOffset || 0;
+    var av = document.querySelector('.view.active');
+    if (av && av.id === 'view-alimentation') renderAlimentation();
+    else if (av && av.id === 'view-aujourdhui') renderAujourdhui();
+    else if (av && av.id === 'view-accueil') renderAccueil();
+    if (y > 0) { try { window.scrollTo(0, y); } catch (es) {} }
+  }
+  function alimAddExtra(dateISO) {
+    var v = getAlimentation();
+    if (!v.meals[dateISO]) v.meals[dateISO] = {};
+    var day = v.meals[dateISO], id = '';
+    for (var i = 1; i <= ALIM_EXTRA_MAX; i++) { var c = day['x' + i]; if (!c || c.h) { id = 'x' + i; break; } }
+    if (!id) { mhToast('Tu as déjà ajouté ' + ALIM_EXTRA_MAX + ' repas en plus ce jour-là'); return; }
+    day[id] = { t: '', ty: '', u: Date.now() };
+    saveAlimentation(v);
+    alimRerenderMeals();
+  }
+  function alimRemoveExtra(dateISO, id) {
+    var v = getAlimentation(), c = v.meals[dateISO] && v.meals[dateISO][id];
+    if (!c) return;
+    if (alimCellHasContent(c) && !window.confirm('Retirer ce repas et ce que tu y as noté ?')) return;
+    v.meals[dateISO][id] = { t: '', ty: '', h: 1, u: Date.now() };
+    saveAlimentation(v);
+    alimRerenderMeals();
+  }
+
   // Règle du plan : 1 seul repas « 20 % » (plaisir, hors plan ou poison) est toléré par jour pour rester
   // à 100 % dans le plan. Au-delà, chaque repas en plus retire un quart (5 repas par jour).
   var ALIM_ECART_TOLERE = 1;
@@ -5587,7 +5631,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   // Évaluation d'une journée : rien noté = 0 %. Au plus 1 repas « 20 % » = 100 % dans le plan.
   function alimDayStats(dayMeals) {
     var logged = 0, ecarts = 0;
-    SEM_MEALS.forEach(function(m) {
+    alimAllMeals(dayMeals).forEach(function(m) {
       var c = dayMeals && dayMeals[m.id];
       if (!alimCellHasContent(c)) return;
       logged++;
@@ -5636,10 +5680,11 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   // 🍽️ Alimentation et dans la carte compacte de l'onglet ☀️ Aujourd'hui.
   function renderAlimMealsForDate(dateISO, meals) {
     var out = '';
-    SEM_MEALS.forEach(function(m) {
+    alimAllMeals(meals[dateISO]).forEach(function(m) {
       var cell = (meals[dateISO] && meals[dateISO][m.id]) || { t: '', ty: '' };
       out += '<div style="margin-bottom:8px;">';
       out += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><span style="font-size:12px;font-weight:700;color:var(--muted);">' + m.label + '</span>';
+      if (m.extra) out += '<button type="button" class="btn ghost sm" title="Retirer ce repas" aria-label="Retirer ce repas" style="padding:2px 8px;font-size:12px;" onclick="alimRemoveExtra(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ')">✕</button>';
       out += '<div style="display:flex;gap:4px;margin-left:auto;">';
       MEAL_TYPES.forEach(function(t) {
         out += '<button type="button" class="btn ghost sm' + (cell.ty === t.id ? ' active' : '') + '" style="padding:8px 10px;min-width:38px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;' + (cell.ty === t.id ? 'background:var(--brand);color:white;border-color:var(--brand);' : '') + '" title="' + t.title + '" onclick="alimMealType(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',' + jsAttr(t.id) + ',this)">' + t.ic + '</button>';
@@ -5648,6 +5693,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       out += '<div class="alim-in-row">' + '<input type="text" placeholder="' + esc(m.ph) + '" value="' + esc(cell.t) + '" oninput="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)" onchange="alimMealText(' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ',this.value)">' + '<button type="button" class="alim-mic" title="Dicter ce repas" aria-label="Dicter ' + esc(m.ph.replace('…', '')) + '" onclick="alimMicToggle(this,' + jsAttr(dateISO) + ',' + jsAttr(m.id) + ')">🎤</button></div>';
       out += '</div>';
     });
+    if (alimExtraList(meals[dateISO]).length < ALIM_EXTRA_MAX) out += '<button type="button" class="btn ghost sm" style="width:100%;margin:2px 0 8px;padding:10px;touch-action:manipulation;" onclick="alimAddExtra(' + jsAttr(dateISO) + ')">➕ Ajouter un repas <span style="font-weight:400;opacity:.75;">(si tu manges plus de 5 fois par jour)</span></button>';
     out += '<p class="points-note" style="margin:2px 0 0;" data-alim-badge="' + esc(dateISO) + '">' + alimDayBadgeHtml(dateISO) + '</p>';
     return out;
   }

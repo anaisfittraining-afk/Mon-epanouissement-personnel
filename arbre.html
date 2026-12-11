@@ -982,7 +982,7 @@ html.emb header{display:none}html.emb .treecard{position:relative;z-index:3;will
   $('roBack').addEventListener('click',function(){modeSet('court');});
   $('roHist').addEventListener('click',function(){modeSet('hist');});
   window.addEventListener('message',function(ev){var d=ev.data;if(!d||d.arbre!==1)return;
-    if(d.type==='vp'){VP.top=+d.top||0;VP.vh=+d.vh||800;document.documentElement.style.setProperty('--pvh',VP.vh+'px');stick();return;}
+    if(d.type==='vp'){VP.top=+d.top||0;var nvh=+d.vh||800;/* sur téléphone la hauteur de l'écran bouge un peu quand la barre du navigateur se replie : on ne la prend en compte que pour un vrai changement (rotation), sinon la page se redimensionne en plein défilement */if(!VP.set||Math.abs(nvh-VP.vh)>=150){VP.vh=nvh;VP.set=1;document.documentElement.style.setProperty('--pvh',VP.vh+'px');}stick();return;}
     if(d.type==='goals'){APP.goals=d.goals||[];if(MODE==='foret')renderForest();return;}
     if(d.type==='init'){APP.goals=d.goals||[];HIST=Array.isArray(d.hist)?d.hist:[];if(d.state&&!INITED)S=parseState(d.state);INITED=true;
       deriveOb();syncControls();update();if(MODE==='hist')histRender();if(MODE==='foret')renderForest();save();}});
