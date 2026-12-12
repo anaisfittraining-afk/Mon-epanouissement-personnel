@@ -1401,6 +1401,24 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       setTimeout(function() { window.scrollTo(0, y); }, 80);
     }
   }
+  // 🔑 Réinitialisation du code personnel par la coach (bouton « Réinitialiser le code » du tableau de bord).
+  // Le tableau de bord retire la copie du cloud ET dépose un horodatage (_accessReset). Sans cela, le code
+  // restait enregistré sur le téléphone de la cliente (et repartait aussitôt vers le cloud) : rien ne changeait pour elle.
+  // Ici, dès qu'un horodatage plus récent que celui déjà traité arrive, on efface le code gardé sur cet appareil :
+  // elle choisira un nouveau code à sa prochaine ouverture.
+  var ACC_RESET_SEEN_KEY = 'mep_acc_reset_seen_' + (CLIENT_CODE || 'default');
+  function mepHandleAccessReset(data) {
+    try {
+      var ts = data ? (+data._accessReset || 0) : 0;
+      if (!ts) return false;
+      var seen = +(localStorage.getItem(ACC_RESET_SEEN_KEY) || 0);
+      if (ts <= seen) return false;
+      localStorage.setItem(ACC_RESET_SEEN_KEY, String(ts));
+      localStorage.removeItem(ACCESS_KEY);
+      try { sessionStorage.removeItem(sessionUnlockKey()); } catch (e1) {}
+      return true;
+    } catch (e) { return false; }
+  }
   function initSync() {
     if (typeof firebase === 'undefined') {
       SYNC_READY = true; setSyncStatus('⚠️ Synchro indisponible (bibliothèque non chargée)');
@@ -1422,6 +1440,8 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       var data = snapshot.val();
       var hasPendingLocalChanges = false;
       try { hasPendingLocalChanges = localStorage.getItem(SYNC_PENDING_KEY) === '1'; } catch (e) {}
+      var accReset = false;
+      if (!PREVIEW_MODE) accReset = mepHandleAccessReset(data);   // avant tout le reste, même pour l'écho de notre propre envoi
 
       if (!firstLoadDone) {
         firstLoadDone = true;
@@ -1479,6 +1499,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   KEYSYNC_EXCLUDE['sfm_dev_id'] = true; KEYSYNC_EXCLUDE['sfm_coach_device'] = true; // identifiant de l'appareil : jamais synchronisé
   KEYSYNC_EXCLUDE[MEP_BAK_KEY] = true; // copies de secours locales : jamais envoyées
   KEYSYNC_EXCLUDE['mep_cc_trust_v1'] = true; KEYSYNC_EXCLUDE['mep_cc_fail_v1'] = true; KEYSYNC_EXCLUDE['mep_cc_policy_v1'] = true; // code d'accès : local à l'appareil, jamais envoyé dans l'espace d'une cliente
+  KEYSYNC_EXCLUDE[ACC_RESET_SEEN_KEY] = true; // marqueur local de réinitialisation du code : jamais synchronisé
   KEYSYNC_EXCLUDE[SYNC_PENDING_KEY] = true; // purement transitoire (marqueur "pas encore envoyé"), pas la peine de la sauvegarder
   var keysyncOriginalSetItem = null;
   var keysyncOriginalRemoveItem = null;
