@@ -462,6 +462,11 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   }
   .obj-leaf.done { background: #4F7358; border-color: #4F7358; color: white; text-decoration: line-through; opacity: .85; }
   .obj-leaf button { border: none; background: none; color: inherit; font-size: 11px; padding: 0; opacity: .65; cursor: pointer; }
+  .obj-sent { display: inline-block; font-size: 10.5px; font-weight: 700; line-height: 1.5; padding: 0 7px; border-radius: 10px; white-space: nowrap; text-decoration: none; }
+  .obj-sent.ok { background: #3F5D46; color: #fff; border: 1px solid rgba(255,255,255,.55); }
+  .obj-sent.fait { background: #2C6B3F; color: #fff; border: 1px solid rgba(255,255,255,.55); }
+  .obj-sent.non { background: #fff; color: #8A4A2E; border: 1px dashed #D9A77C; }
+  .obj-sent-line { margin: 8px 0 0; font-size: 12.5px; color: #3F5D46; font-weight: 600; }
 
   nav.bottom {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -2373,6 +2378,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/mouvement').on('value', function(snap) {
         MOUV_INFO = snap.val() || chMouvInfo();
         if (MOUV_INFO && MOUV_INFO.adherente) { MOUV_INFO.active = true; if (!MOUV_INFO.url) MOUV_INFO.url = MOUV_DEFAULT_URL; }
+        try { setTimeout(pushSyncProfile, 1500); } catch (ePs) {}
         try { var avm = document.querySelector('.view.active'); if (avm && (avm.id === 'view-accueil' || avm.id === 'view-replays' || avm.id === 'view-extension')) { if (avm.id === 'view-accueil') renderAccueil(); else if (avm.id === 'view-replays') renderReplays(); else renderExtension(); } else if (avm && avm.id === 'view-monespace') renderMonEspace(); } catch (em) {}
       });
       fbDB.ref('epanouissement/' + CLIENT_CODE + '/type').on('value', function(snap) {
@@ -3514,6 +3520,28 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   }
   function pushTokenPath(tok) { return 'epanouissement_global/push_clientes/' + CLIENT_CODE + '/' + pushHash(tok); }
   function pushToday() { try { return new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  // Rappels « 1 h avant » (Pilates live, masterclass, bilan) : activés par défaut, désactivables ici.
+  function pushEvOn() { try { return localStorage.getItem(pushLsKey('push_ev_v1')) !== '0'; } catch (e) { return true; } }
+  // Ce que le serveur doit savoir pour choisir qui prévenir : prénom/nom (pour son bilan), accès au Pilates live.
+  function pushProfile() {
+    var idn = {}; try { idn = getIdentity() || {}; } catch (e) {}
+    var live = true; try { live = !mouvLocked(); } catch (e) {}
+    return { prenom: String(idn.prenom || '').trim().slice(0, 40), nom: String(idn.nom || '').trim().slice(0, 60), live: live, ev: pushEvOn() };
+  }
+  var PUSH_PROF_SENT = '';
+  function pushSyncProfile() {
+    try {
+      if (PREVIEW_MODE || !CLIENT_CODE || !fbDB || pushState() !== 'on') return;
+      var tok = localStorage.getItem(pushLsKey('push_tok_v1')) || ''; if (!tok) return;
+      var pr = pushProfile(), sig = JSON.stringify(pr); if (sig === PUSH_PROF_SENT) return;
+      PUSH_PROF_SENT = sig;
+      fbDB.ref(pushTokenPath(tok)).update(pr).catch(function() { PUSH_PROF_SENT = ''; });
+    } catch (e) {}
+  }
+  function pushSetEv(on) {
+    try { localStorage.setItem(pushLsKey('push_ev_v1'), on ? '1' : '0'); } catch (e) {}
+    PUSH_PROF_SENT = ''; pushSyncProfile();
+  }
   function pushRemindOn() { try { return localStorage.getItem(pushLsKey('push_remind_v1')) !== '0'; } catch (e) { return true; } }
   function pushHelpHtml() {
     var ios = pushIsIos(), and = /android/i.test(navigator.userAgent || ''), pc = !ios && !and;
@@ -3527,9 +3555,9 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   }
   function pushCardHtml() {
     var st = pushState(); if (st === 'hidden') return '';
-    var t = { title: '🔔 Notifications de messages', txt: 'Reçois une notification quand Anaïs te répond, et si tu le souhaites un petit rappel à 18 h. Du 1er au 24 décembre, tu peux aussi être prévenue de ta case du calendrier de l\'Avent. Aucune publicité, et jamais le contenu de tes messages ni tes données de santé. Tu peux tout couper quand tu veux.' };
+    var t = { title: '🔔 Notifications de messages', txt: 'Reçois une notification quand Anaïs te répond, une heure avant un Pilates live, une masterclass ou ton bilan, et si tu le souhaites un petit rappel à 18 h. Du 1er au 24 décembre, tu peux aussi être prévenue de ta case du calendrier de l\'Avent. Aucune publicité, et jamais le contenu de tes messages ni tes données de santé. Tu peux tout couper quand tu veux.' };
     var body = '';
-    if (st === 'on') body = '<p class="card-sub" style="margin:0 0 10px">✅ Activées sur cet appareil.</p><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.4;margin:0 0 12px;cursor:pointer"><input type="checkbox" ' + (pushRemindOn() ? 'checked ' : '') + 'onchange="pushSetRemind(this.checked)" style="margin-top:3px"><span>Un petit rappel à 18 h si je n\'ai pas ouvert l\'appli dans la journée</span></label>' + (window.avtNotifHtml ? avtNotifHtml(avtNotifOn()) : '') + '<button class="btn full" style="background:#fff;color:#3F5D46;border:1.5px solid #3F5D46" onclick="pushDisable()">Désactiver</button>';
+    if (st === 'on') body = '<p class="card-sub" style="margin:0 0 10px">✅ Activées sur cet appareil.</p><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.4;margin:0 0 12px;cursor:pointer"><input type="checkbox" ' + (pushRemindOn() ? 'checked ' : '') + 'onchange="pushSetRemind(this.checked)" style="margin-top:3px"><span>Un petit rappel à 18 h si je n\'ai pas ouvert l\'appli dans la journée</span></label><label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.4;margin:0 0 12px;cursor:pointer"><input type="checkbox" ' + (pushEvOn() ? 'checked ' : '') + 'onchange="pushSetEv(this.checked)" style="margin-top:3px"><span>Une notification 1 h avant un Pilates live, une masterclass ou mon bilan</span></label>' + (window.avtNotifHtml ? avtNotifHtml(avtNotifOn()) : '') + '<button class="btn full" style="background:#fff;color:#3F5D46;border:1.5px solid #3F5D46" onclick="pushDisable()">Désactiver</button>';
     else if (st === 'off') body = '<button class="btn full" onclick="pushEnable()">Activer les notifications</button>';
     else if (st === 'denied') body = '<p class="card-sub" style="margin:0">Les notifications sont bloquées pour cette page. Suis les étapes de ton téléphone ci-dessous pour les autoriser, puis recharge l\'appli.</p>';
     else if (st === 'ios-install') body = '<p class="card-sub" style="margin:0">Sur iPhone, il faut d\'abord ajouter l\'appli à ton écran d\'accueil : suis les étapes « iPhone » ci-dessous, puis rouvre l\'appli depuis son icône. Le bouton d\'activation apparaîtra ici.</p>';
@@ -3550,7 +3578,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       .then(function(tok) {
         if (!tok) throw new Error('no token');
         try { localStorage.setItem(pushLsKey('push_tok_v1'), tok); localStorage.setItem(pushLsKey('push_on_v1'), '1'); } catch (e) {}
-        return fbDB.ref(pushTokenPath(tok)).set({ t: tok, at: firebase.database.ServerValue.TIMESTAMP, ua: String(navigator.userAgent || '').slice(0, 90), remind: pushRemindOn(), lastOpen: pushToday(), avent: (window.avtNotifOn ? avtNotifOn() : true) });
+        return fbDB.ref(pushTokenPath(tok)).set({ t: tok, at: firebase.database.ServerValue.TIMESTAMP, ua: String(navigator.userAgent || '').slice(0, 90), remind: pushRemindOn(), lastOpen: pushToday(), avent: (window.avtNotifOn ? avtNotifOn() : true), prenom: pushProfile().prenom, nom: pushProfile().nom, live: pushProfile().live, ev: pushEvOn() });
       }).then(function() { pushFlagMeta(true); pushForeground(); PUSH_MSG = '✅ Notifications activées.'; pushRefresh(); })
       .catch(function(e) { if (e === 'denied') return; PUSH_MSG = '⚠️ Activation impossible pour le moment. Réessaie dans un instant.'; pushRefresh(); });
   }
@@ -3593,6 +3621,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     } catch (e) {}
   }
   setTimeout(pushTouch, 4000);
+  setTimeout(pushSyncProfile, 6000);
   // Petit chiffre sur l'icône de l'appli : remis à zéro (et notifications de l'écran verrouillé effacées) dès que l'appli est ouverte.
   function badgeClear() {
     try {
@@ -3606,7 +3635,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   }
   setTimeout(badgeClear, 1500);
   document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') setTimeout(badgeClear, 500); });
-  document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') setTimeout(pushTouch, 800); });
+  document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') { setTimeout(pushTouch, 800); setTimeout(pushSyncProfile, 2500); } });
   function pushDisable() {
     var tok = ''; try { tok = localStorage.getItem(pushLsKey('push_tok_v1')) || ''; localStorage.removeItem(pushLsKey('push_on_v1')); } catch (e) {}
     PUSH_MSG = 'Notifications désactivées.';
@@ -8248,10 +8277,18 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     out += objSmarterHtml('sb', g, b, sb);
     out += '<div class="obj-leaves">';
     (sb.actions||[]).forEach(function(a) {
-      out += '<div class="obj-leaf' + (a.done ? ' done' : '') + '" onclick="objToggleAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">🍃 ' + esc(a.text) + '<button title="Envoyer dans ma to-do liste" onclick="event.stopPropagation();objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">📋</button><button onclick="event.stopPropagation();objRemoveAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">✕</button></div>';
+      out += '<div class="obj-leaf' + (a.done ? ' done' : '') + '" onclick="objToggleAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">🍃 ' + esc(a.text) + objSentTag(sb, a) + '<button title="Envoyer dans ma to-do liste" onclick="event.stopPropagation();objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">📋</button><button onclick="event.stopPropagation();objRemoveAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',' + jsAttr(a.id) + ')">✕</button></div>';
     });
     out += '</div>';
-    if ((sb.actions||[]).length) out += '<div style="margin-top:8px;"><button class="btn ghost sm" onclick="objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">📋 Envoyer mes actions du jour dans ma to-do</button></div>';
+    if ((sb.actions||[]).length) {
+      var dqTodo = (sb.actions||[]).filter(function(a) { return !a.done; }), dqSent = dqTodo.filter(function(a) { return objTodoState(sb, a) > 0; }).length;
+      var dqAll = (sb.actions||[]).filter(function(a) { return objTodoState(sb, a) > 0; }).length;
+      if (dqTodo.length && dqSent === dqTodo.length) out += '<p class="obj-sent-line">✅ Tes actions du jour sont déjà dans ta to-do liste.</p>';
+      else {
+        if (dqAll) out += '<p class="obj-sent-line">📋 ' + dqAll + ' action' + (dqAll > 1 ? 's' : '') + ' sur ' + (sb.actions||[]).length + ' déjà dans ta to-do liste aujourd’hui.</p>';
+        out += '<div style="margin-top:8px;"><button class="btn ghost sm" onclick="objSendActions(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' + (dqAll ? '📋 Envoyer les actions qui manquent dans ma to-do' : '📋 Envoyer mes actions du jour dans ma to-do') + '</button></div>';
+      }
+    }
     out += '<div class="obj-ach" style="margin-top:10px;"><button class="btn sm" style="' + (sb.achieved ? 'background:#4F7358;color:#fff;' : '') + '" onclick="objToggleAchieved(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' + (sb.achieved ? '✓ Objectif atteint · annuler' : '✓ J\'ai atteint cet objectif') + '</button></div>';
     out += '<div class="add-row" style="margin-top:6px;"><input type="text" id="obj-add-action-' + sb.id + '" placeholder="Ajouter une action quotidienne…" onkeydown="if(event.key===\'Enter\')objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">' +
       '<button class="btn sm" onclick="objAddAction(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">➕</button></div>';
@@ -8382,10 +8419,26 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     var sb = b && (b.subbranches||[]).find(function(x){ return x.id === sbid; });
     return sb || null;
   }
+  // Date utilisée dans la clé d'envoi (la même pour envoyer et pour vérifier si c'est déjà fait).
+  function objDqDay() { return new Date().toISOString().slice(0, 10); }
+  // 0 = pas encore envoyée aujourd'hui dans la to-do · 1 = envoyée · 2 = envoyée et déjà cochée « faite »
+  function objTodoState(sb, a) {
+    try {
+      var k = 'arbre_dq_' + sb.id + '_' + objDqDay() + '_' + a.id;
+      var it = todoGet().items.filter(function(t) { return t.srcKey === k; })[0];
+      return it ? (it.done ? 2 : 1) : 0;
+    } catch (e) { return 0; }
+  }
+  function objSentTag(sb, a) {
+    var st = objTodoState(sb, a);
+    if (st === 2) return '<span class="obj-sent fait">✅ faite dans ma to-do</span>';
+    if (st === 1) return '<span class="obj-sent ok">📋 dans ma to-do</span>';
+    return a.done ? '' : '<span class="obj-sent non">pas encore envoyée</span>';
+  }
   function objTodoLabel(sb) { var t = String(sb.text || 'Mon objectif').trim(); return 'Objectif du jour · ' + (t.length > 40 ? t.slice(0, 39) + '…' : t); }
   function objSendActions(gid, bid, sbid, aid) {
     var sb = objFindSb(gid, bid, sbid); if (!sb) return;
-    var d = new Date().toISOString().slice(0, 10), items = [];
+    var d = objDqDay(), items = [];
     (sb.actions || []).forEach(function(a) {
       if (aid ? a.id === aid : !a.done) items.push({ key: 'dq_' + sb.id + '_' + d + '_' + a.id, text: a.text, label: objTodoLabel(sb) });
     });
@@ -8393,6 +8446,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     var added = arbreTodoUpsert(items);
     if (!added) mhToast('✅ Déjà dans ta to-do liste d’aujourd’hui');
     else if (items.length > 1) mhToast('✅ ' + added + ' actions du jour envoyées dans ta to-do liste');
+    try { renderObjectifs(); } catch (eR) {}
   }
   function objRemoveAction(gid, bid, sbid, aid) {
     var list = getObjectifsList();
@@ -8721,7 +8775,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   // ────────────────────────────────────────────────────────────────────────────────────────────
   var DEFAULT_IDENTITY = { prenom: '', nom: '', email: '' };
   function getIdentity() { var v = getJSON(IDENTITY_KEY, null); return v ? Object.assign({}, DEFAULT_IDENTITY, v) : Object.assign({}, DEFAULT_IDENTITY); }
-  function saveIdentity(v) { setJSON(IDENTITY_KEY, v); }
+  function saveIdentity(v) { setJSON(IDENTITY_KEY, v); try { setTimeout(pushSyncProfile, 1500); } catch (e) {} }
   function identitySave() {
     saveIdentity({
       prenom: document.getElementById('bilan-prenom').value.trim(),
