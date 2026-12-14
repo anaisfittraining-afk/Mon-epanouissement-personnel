@@ -3182,7 +3182,22 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
       todoShareClose(); mhToast('🏡 Envoyée dans l\'agenda de ton foyer');
     }).catch(function() { mhToast('⚠️ Envoi impossible : vérifie ta connexion et réessaie'); });
   }
-  function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { return x.id === id; })[0]; if (!it) return; it.done = !it.done; it.doneAt = it.done ? new Date().toISOString() : ''; TODO_OPEN = ''; todoSave(o); todoKeepRender(); }
+  // Cocher (ou décocher) dans la to-do liste une action envoyée depuis « Mes objectifs » coche (ou décoche) aussi l'action 🍃 de l'objectif, et fait avancer sa progression.
+function objSyncFromTodo(it) {
+  try {
+    var m = /^arbre_dq_(.+)_(\d{4}-\d{2}-\d{2})_(.+)$/.exec(String((it && it.srcKey) || ''));
+    if (!m) return;
+    var list = getObjectifsList(), hit = false;
+    list.forEach(function(g) { (g.branches || []).forEach(function(b) { (b.subbranches || []).forEach(function(sb) {
+      if (sb.id !== m[1]) return;
+      (sb.actions || []).forEach(function(ac) {
+        if (ac.id === m[3] && !!ac.done !== !!it.done) { ac.done = !!it.done; ac.doneAt = it.done ? (it.doneAt || new Date().toISOString()) : ''; hit = true; }
+      });
+    }); }); });
+    if (hit) saveObjectifsList(list);
+  } catch (e) {}
+}
+function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { return x.id === id; })[0]; if (!it) return; it.done = !it.done; it.doneAt = it.done ? new Date().toISOString() : ''; TODO_OPEN = ''; todoSave(o); objSyncFromTodo(it); todoKeepRender(); }
   function todoDel(id) { var o = todoGet(); o.items = o.items.filter(function(x) { return x.id !== id; }); delete TODO_SEL[id]; TODO_OPEN = ''; todoSave(o); todoKeepRender(); }
   function todoOpen(id) { TODO_OPEN = (TODO_OPEN === id) ? '' : id; todoKeepRender(); }
   function todoShowDone() { TODO_SHOWDONE = !TODO_SHOWDONE; todoKeepRender(); }
@@ -8474,9 +8489,9 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
     try {
       todoGet().items.forEach(function(it) {
         if (it.src !== 'arbre' || !it.done) return;
-        var m = /^arbre_dq_(.+)_(\d{4}-\d{2}-\d{2})_/.exec(String(it.srcKey || '')), hit = m && bySb[m[1]];
+        var m = /^arbre_dq_(.+)_(\d{4}-\d{2}-\d{2})_(.*)$/.exec(String(it.srcKey || '')), hit = m && bySb[m[1]];
         var txt = String(it.text || '').replace(/^🌳\s*/, '').replace(/\s*\([^()]*\)\s*$/, '');
-        out.push({ ref: 't_' + it.id, type: 'todo', level: 'todo', gid: hit ? hit.g.id : '', gtxt: hit ? String(hit.g.final || '').slice(0, 120) : '', sbid: hit ? hit.sb.id : '', ctx: hit ? String(hit.sb.text || '').slice(0, 120) : '', text: txt, at: it.doneAt || '' });
+        if (hit && (hit.sb.actions || []).some(function(ac) { return ac.id === m[3] && ac.done; })) return; out.push({ ref: 't_' + it.id, type: 'todo', level: 'todo', gid: hit ? hit.g.id : '', gtxt: hit ? String(hit.g.final || '').slice(0, 120) : '', sbid: hit ? hit.sb.id : '', ctx: hit ? String(hit.sb.text || '').slice(0, 120) : '', text: txt, at: it.doneAt || '' });
       });
     } catch (e) {}
     out.sort(function(a, b) { var x = a.at || '', y = b.at || ''; if (!x && !y) return 0; if (!x) return 1; if (!y) return -1; return x < y ? 1 : -1; });
@@ -9871,6 +9886,7 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
   function todoToggle2(id) {
     var o = todoGet(), it = o.items.filter(function(x) { return x.id === id; })[0]; if (!it) return;
     it.done = !it.done; it.doneAt = it.done ? new Date().toISOString() : ''; todoSave(o);
+    if (typeof objSyncFromTodo === 'function') objSyncFromTodo(it);
     var v = document.querySelector('.view.active'); var vid = v ? v.id : '';
     if (vid === 'view-aujourdhui') renderAujourdhui(); else if (vid === 'view-accueil') renderAccueil(); else if (vid === 'view-todo') renderTodo();
   }
