@@ -2436,7 +2436,10 @@ window.MEP_BUILD_VERSION = '2026-11-27-lecture3';
         var activeViewE = document.querySelector('.view.active');
         if (activeViewE && activeViewE.id === 'view-monespace' && !document.querySelector('#view-monespace .med-player')) renderMonEspace();
       });
-      // Méditations guidées de la coach (chemin global, communes à toutes les clientes).
+      // Rituels perso de la coach : un chemin global (pour toutes) et un chemin propre à cette cliente.
+  fbDB.ref('epanouissement_global/rituels_perso').on('value', function(snap) { RITUELS_G = snap.val() || {}; rituelsCacheSave(); rituelsRefresh(); });
+  fbDB.ref('epanouissement/' + CLIENT_CODE + '/rituels_perso').on('value', function(snap) { RITUELS_C = snap.val() || {}; rituelsCacheSave(); rituelsRefresh(); });
+  // Méditations guidées de la coach (chemin global, communes à toutes les clientes).
       fbDB.ref('epanouissement_global/meditations').on('value', function(snap) {
         MEDITATIONS_ALL = snap.val() || {};
         var activeViewM = document.querySelector('.view.active');
@@ -5923,7 +5926,54 @@ function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { r
   var SPORT_TARGET = 3; // objectif par défaut ; la cliente peut ajouter plus de séances si besoin
   var SLEEP_TARGET_HOURS = 7; // sommeil minimum par nuit pour être dans le plan
   var VACUUM_DAILY_TARGET = 10; // 10 répétitions de vacuum par jour pour être dans le plan
-  function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
+  // ── Rituels perso : éléments à cocher ajoutés par la coach depuis son tableau de bord (Message aux clientes ›
+// Éléments personnalisés du jour). Chemins Firebase : 'epanouissement_global/rituels_perso/<id>' (pour toutes les
+// clientes) et 'epanouissement/<code>/rituels_perso/<id>' (pour une cliente précise). Chaque élément = { t: titre,
+// e: emoji, c: { hydratation:true, cardio:true… } catégories, d: date de départ AAAA-MM-JJ, at: date de création }.
+// Ce que la cliente coche est rangé dans la journée (day.perso[id] = true) ; une catégorie cochée par la coach fait
+// entrer l'élément dans le calcul du curseur correspondant du bilan (voir bilanWeekStats). ──
+var RITUELS_G = {}, RITUELS_C = {};
+try { var rpc0 = JSON.parse(localStorage.getItem('mh_rituels_perso_cache') || 'null'); if (rpc0) { RITUELS_G = rpc0.g || {}; RITUELS_C = rpc0.c || {}; } } catch (eRp) {}
+var RP_CATS = { hydratation: '💧 Hydratation', cardio: '💚 Cohérence cardiaque', vacuum: '🌬️ Vacuum', sommeil: '😴 Sommeil', alimentation: '🥗 Alimentation', sport: '💪 Sport' };
+function rituelsCacheSave() { try { localStorage.setItem('mh_rituels_perso_cache', JSON.stringify({ g: RITUELS_G, c: RITUELS_C })); } catch (e) {} }
+function rituelsRefresh() { try { var av = document.querySelector('.view.active'); if (av && av.id === 'view-aujourdhui') renderAujourdhui(); else if (av && av.id === 'view-accueil') renderAccueil(); } catch (e) {} }
+function getRituelsPerso() {
+  var all = {}, k;
+  for (k in RITUELS_G) all[k] = RITUELS_G[k];
+  for (k in RITUELS_C) all[k] = RITUELS_C[k];
+  var out = [];
+  Object.keys(all).forEach(function(id) {
+    var x = all[id];
+    if (!x || !String(x.t || '').trim()) return;
+    out.push({ id: id, t: String(x.t), e: String(x.e || '✨'), c: Object.keys(x.c || {}).filter(function(c) { return x.c[c] && RP_CATS[c]; }), d: String(x.d || ''), at: String(x.at || '') });
+  });
+  out.sort(function(a, b) { return a.at < b.at ? -1 : (a.at > b.at ? 1 : 0); });
+  return out;
+}
+function rituelsPersoPourJour(dateStr) { return getRituelsPerso().filter(function(x) { return !x.d || x.d <= dateStr; }); }
+function rpCount(dateStr, day) { var it = rituelsPersoPourJour(dateStr); return { n: it.length, done: it.filter(function(x) { return !!(day && day.perso && day.perso[x.id]); }).length }; }
+function jourTogglePerso(id) {
+  var d = jourActiveDate(), day = getJourDaily(d);
+  if (!day.perso) day.perso = {};
+  if (day.perso[id]) delete day.perso[id]; else day.perso[id] = true;
+  saveJourDaily(d, day); renderAujourdhui();
+}
+function renderRituelsPersoCard(d, day) {
+  var items = rituelsPersoPourJour(d);
+  if (!items.length) return '';
+  var out = '<div class="card"><h3><span class="h3-ic">✨</span> Mes rituels perso</h3><p class="card-sub">Ajoutés pour toi par ta coach : coche-les au fil de la journée.</p><div class="chip-row">';
+  items.forEach(function(x) {
+    var done = !!(day.perso && day.perso[x.id]);
+    out += '<span class="tog-chip' + (done ? ' done' : '') + '" onclick="jourTogglePerso(' + jsAttr(x.id) + ')">' + (done ? '✓ ' : '') + esc(x.e) + ' ' + esc(x.t) + '</span>';
+  });
+  out += '</div>';
+  var cats = {};
+  items.forEach(function(x) { x.c.forEach(function(c) { cats[c] = 1; }); });
+  var ck = Object.keys(cats).map(function(c) { return RP_CATS[c]; });
+  if (ck.length) out += '<p class="points-note">Ils comptent aussi dans ton bilan : ' + ck.join(', ') + '.</p>';
+  return out + '</div>';
+}
+function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
   function saveJourDailyAll(v) { setJSON(JOUR_DAILY_KEY, v); }
   function getJourDaily(dateStr) {
     var all = getJourDailyAll();
@@ -6945,8 +6995,8 @@ function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { r
 
     if (!isPastEdit) {
       var ritualsDone = (day.coherence.some(Boolean) ? 1 : 0) + (day.waterGlasses >= WATER_TARGET_GLASSES ? 1 : 0) + (day.vacuum >= VACUUM_DAILY_TARGET ? 1 : 0) + (day.mantraDone && getCurrentMantra() ? 1 : 0);
-      out += renderRitualRing(ritualsDone, 4);
-      updateFavicon(ritualsDone, 4);
+      out += renderRitualRing(ritualsDone + rpCount(d, day).done, 4 + rpCount(d, day).n);
+      updateFavicon(ritualsDone + rpCount(d, day).done, 4 + rpCount(d, day).n);
       out += renderEveningReminderBanner();
       out += renderNextBilanCard();
       out += renderNextPilatesLiveCard();
@@ -6974,7 +7024,7 @@ function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { r
     out += '<div class="card"><h3><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v6M9 9c-2.5 1-4 3.5-4 7 0 2 1 4 3 4M15 9c2.5 1 4 3.5 4 7 0 2-1 4-3 4"/></svg></span> Vacuum abdominal (le soir)</h3><p class="card-sub">Chaque soir avant de dormir : expire à fond, rentre le ventre au maximum, tiens la contraction. Objectif : ' + VACUUM_DAILY_TARGET + ' répétitions par jour.</p>';
     out += '<span class="field-label">Répétitions faites ce soir</span><input type="number" min="0" value="' + day.vacuum + '" onchange="jourSetVacuum(this.value)"></div>';
 
-    out += renderSleepCard(day, isPastEdit);
+    out += renderRituelsPersoCard(d, day); out += renderSleepCard(day, isPastEdit);
     out += renderStepsCard(day, isPastEdit);
     out += renderAlimentationTodayCard(d, isPastEdit);
 
@@ -8861,10 +8911,24 @@ function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { r
       alimentation: alim.ratio, sport: sportDayMode ? (opts.sportDone ? 1 : 0) : Math.min(sportCount / SPORT_TARGET, 1), cardio: avg(cohSum),
       sommeil: avg(sleepSum), hydratation: avg(waterSum), vacuum: avg(vacSum)
     };
-    ratios.suivi_plan = (ratios.alimentation + ratios.sport + ratios.cardio + ratios.sommeil + ratios.hydratation + ratios.vacuum) / 6;
+    var rpItems = getRituelsPerso(), rpUsed = {};
+  function rpBlend(pillar, base) {
+    var its = rpItems.filter(function(x) { return x.c.indexOf(pillar) >= 0; });
+    if (!its.length) return base;
+    var sum = base, cnt = 1;
+    its.forEach(function(x) {
+      var ds = dates.filter(function(dd) { return !x.d || dd >= x.d; });
+      if (!ds.length) return;
+      var ok = ds.filter(function(dd) { var dy = dailyAll[dd]; return !!(dy && dy.perso && dy.perso[x.id]); }).length;
+      sum += ok / ds.length; cnt++; rpUsed[pillar] = (rpUsed[pillar] || 0) + 1;
+    });
+    return sum / cnt;
+  }
+  ['alimentation', 'sport', 'cardio', 'sommeil', 'hydratation', 'vacuum'].forEach(function(pl0) { ratios[pl0] = rpBlend(pl0, ratios[pl0]); });
+  ratios.suivi_plan = (ratios.alimentation + ratios.sport + ratios.cardio + ratios.sommeil + ratios.hydratation + ratios.vacuum) / 6;
     var scores = {
       alimentation: toScore(ratios.alimentation),
-      sport: sportDayMode ? (opts.sportDone ? 10 : 2) : [2, 4, 7, 10][Math.min(sportCount, 3)],
+      sport: rpUsed.sport ? toScore(ratios.sport) : (sportDayMode ? (opts.sportDone ? 10 : 2) : [2, 4, 7, 10][Math.min(sportCount, 3)]),
       cardio: toScore(ratios.cardio),
       sommeil: toScore(ratios.sommeil),
       hydratation: toScore(ratios.hydratation),
@@ -8888,7 +8952,8 @@ function todoToggle(id) { var o = todoGet(), it = o.items.filter(function(x) { r
       details.suivi_plan = 'Moyenne de tes 6 habitudes (repas, sport, cohérence, sommeil, hydratation, vacuum) : ' + Math.round(ratios.suivi_plan * 100) + ' %.';
       details.moral = moods.length ? 'Moyenne de ton moral noté chaque jour.' : 'Aucun moral noté : valeur neutre.';
     }
-    return { n: n, scores: scores, details: details, ratios: ratios };
+    if (n) Object.keys(rpUsed).forEach(function(p0) { if (details[p0]) details[p0] += ' (+ ' + rpUsed[p0] + ' rituel' + (rpUsed[p0] > 1 ? 's' : '') + ' perso pris en compte)'; });
+  return { n: n, scores: scores, details: details, ratios: ratios };
   }
   function autoSuggestScores() { return bilanWeekStats().scores; }
   function autoSuggestDevperso() {
