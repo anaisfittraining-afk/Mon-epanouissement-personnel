@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2026-12-16-objectifs-arbre';
+window.MEP_BUILD_VERSION = '2026-12-16-objectifs-deplacer';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -507,6 +507,14 @@ window.MEP_BUILD_VERSION = '2026-12-16-objectifs-arbre';
   .ot-panel { border: 2px solid #E8A277; }
   .ot-path { font-size: 12px; margin-bottom: 8px; color: var(--muted, #7B6A5E); }
   .ot-path a { color: var(--brand); font-weight: 700; text-decoration: none; }
+  .ot-cell { display: flex; flex-direction: column; align-items: center; position: relative; }
+  .ot-plus { width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; border: 1.5px solid #cdbfa0; background: #fffaf0; color: var(--brand); font-size: 16px; line-height: 1; padding: 0; cursor: pointer; position: relative; z-index: 1; font-family: inherit; }
+  .ot-hint-row { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  .ot-hint-row .ot-fit { flex-shrink: 0; margin: 0 6px 8px 0; }
+  .ot-move .ot-ml { display: block; font-size: 12.5px; font-weight: 800; color: var(--brand); margin: 10px 0 4px; }
+  .ot-move select { width: 100%; font-size: 13px; }
+  .ot-move .ot-radio { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 6px 0; }
+  .ot-move .ot-radio input { width: auto; margin-top: 2px; }
 
 
   nav.bottom {
@@ -8744,35 +8752,59 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
     }
   }
-  function objTreeNode(t, o, label, text, meta, extraCls) {
+  function objTreeNode(t, o, label, text, meta, extraCls, plus) {
     var on = OBJ_SEL && OBJ_SEL.t === t && OBJ_SEL.id === o.id;
-    return '<button type="button" class="ot-node ot-' + t + (on ? ' sel' : '') + (o.achieved ? ' done' : '') + (extraCls ? ' ' + extraCls : '') + '" onclick="objTreeSel(' + jsAttr(t) + ',' + jsAttr(o.id) + ')">'
+    return '<div class="ot-cell"><button type="button" class="ot-node ot-' + t + (on ? ' sel' : '') + (o.achieved ? ' done' : '') + (extraCls ? ' ' + extraCls : '') + '" onclick="objTreeSel(' + jsAttr(t) + ',' + jsAttr(o.id) + ')">'
       + '<span class="ot-lab">' + label + '</span>'
       + '<span class="ot-txt' + (String(text || '').trim() ? '' : ' empty') + '">' + (String(text || '').trim() ? esc(objShort(text, 90)) : 'À écrire…') + '</span>'
       + (o.achieved ? '<span class="ot-meta ok">✓ atteint</span>' : (meta ? '<span class="ot-meta">' + meta + '</span>' : ''))
-      + '</button>';
+      + '</button>' + (plus ? '<button type="button" class="ot-plus" title="' + esc(plus[0]) + '" aria-label="' + esc(plus[0]) + '" onclick="' + plus[1] + '">＋</button>' : '') + '</div>';
   }
+  function objTreePlusAction(sbid) {
+    objTreeSel('sb', sbid);
+    var f = document.getElementById('obj-add-action-' + sbid);
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+  }
+  // « Voir tout l'arbre » : l'arbre se réduit pour tenir dans la largeur de l'écran (par défaut) ; la loupe l'agrandit.
+  var OBJ_FIT = true;
+  function objTreeFitToggle() { OBJ_FIT = !OBJ_FIT; renderObjectifs(); }
+  function objTreeFit() {
+    try {
+      var sc = document.querySelector('#view-objectifs .ot-scroll'), tr = sc && sc.querySelector('.otree');
+      if (!tr) return;
+      tr.style.transform = ''; sc.style.height = '';
+      var w = tr.scrollWidth, cw = sc.clientWidth;
+      if (OBJ_FIT && w > cw + 2) {
+        var k = cw / w;
+        tr.style.transformOrigin = 'top left'; tr.style.transform = 'scale(' + k + ')';
+        sc.style.height = Math.ceil(tr.offsetHeight * k + 8) + 'px'; sc.style.overflowX = 'hidden';
+      } else { sc.style.overflowX = 'auto'; }
+      var bt = document.getElementById('ot-fit-btn');
+      if (bt) bt.style.display = (w > cw + 2) ? '' : 'none';
+    } catch (e) {}
+  }
+  if (!window.__otFitListen) { window.__otFitListen = 1; window.addEventListener('resize', function() { setTimeout(objTreeFit, 120); }); window.addEventListener('orientationchange', function() { setTimeout(objTreeFit, 300); }); }
   function objTreeSbNode(sb, free) {
     var acts = sb.actions || [], nd = acts.filter(function(a) { return a.done; }).length;
     var meta = acts.length ? '🍃 ' + nd + '/' + acts.length + ' action' + (acts.length > 1 ? 's' : '') : '';
-    return '<li>' + objTreeNode('sb', sb, '🍂 15 jours', sb.text, meta, free ? 'free' : '') + '</li>';
+    return '<li>' + objTreeNode('sb', sb, '🍂 15 jours', sb.text, meta, free ? 'free' : '', ['Ajouter une action', 'objTreePlusAction(' + jsAttr(sb.id) + ')']) + '</li>';
   }
   function objTreeChart(g) {
     var h = '<div class="ot-scroll"><div class="otree"><ul><li>';
     var br = g.branches || [];
-    h += objTreeNode('g', g, '🌳 Long terme', g.final, br.length ? br.filter(function(b) { return b.achieved; }).length + '/' + br.length + ' moyen terme' : '', '');
+    h += objTreeNode('g', g, '🌳 Long terme', g.final, br.length ? br.filter(function(b) { return b.achieved; }).length + '/' + br.length + ' moyen terme' : '', '', ['Ajouter un objectif moyen terme', 'objTreeAdd(\'b\',' + jsAttr(g.id) + ')']);
     if (br.length) {
       h += '<ul>';
       br.forEach(function(b) {
         var cs = b.courts || [], subs = b.subbranches || [], cids = {};
-        h += '<li>' + objTreeNode('b', b, '🌿 6 à 12 mois', b.text, '', '');
+        h += '<li>' + objTreeNode('b', b, '🌿 6 à 12 mois', b.text, '', '', ['Ajouter un objectif court terme', 'objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')']);
         cs.forEach(function(c) { cids[c.id] = 1; });
         var libres = subs.filter(function(sb) { return !sb.courtId || !cids[sb.courtId]; });
         if (cs.length || libres.length) {
           h += '<ul>';
           cs.forEach(function(c) {
             var mine = subs.filter(function(x) { return x.courtId === c.id; });
-            h += '<li>' + objTreeNode('c', c, '🍃 3 à 6 mois', c.text, mine.length ? mine.filter(function(x) { return x.achieved; }).length + '/' + mine.length + ' à 15 jours' : '', '');
+            h += '<li>' + objTreeNode('c', c, '🍃 3 à 6 mois', c.text, mine.length ? mine.filter(function(x) { return x.achieved; }).length + '/' + mine.length + ' à 15 jours' : '', '', ['Ajouter un objectif à très court terme', 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')']);
             if (mine.length) { h += '<ul>'; mine.forEach(function(sb) { h += objTreeSbNode(sb, false); }); h += '</ul>'; }
             h += '</li>';
           });
@@ -8822,6 +8854,9 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     } else {
       h += objSubHtml(g, b, o);
     }
+    var same = { g: ['🌱 Un autre objectif long terme', 'objTreeAdd(\'g\')'], b: ['➕ Un autre objectif moyen terme (même objectif long terme)', 'objTreeAdd(\'b\',' + jsAttr(g.id) + ')'], c: ['➕ Un autre objectif court terme (même moyen terme)', b ? 'objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')' : ''], sb: ['➕ Un autre objectif à très court terme (même étage)', b ? 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(o.courtId && (b.courts || []).some(function(x) { return x.id === o.courtId; }) ? o.courtId : '') + ')' : ''] }[r.t];
+    if (same && same[1]) h += '<div class="btn-row"><button class="btn ghost sm" onclick="' + same[1] + '">' + same[0] + '</button></div>';
+    try { h += otMoveHtml(list, r.t, o); } catch (eM) {}
     var path = [];
     if (r.t !== 'g') path.push('<a href="#" onclick="objTreeSel(\'g\',' + jsAttr(g.id) + ');return false;">🌳 ' + esc(objShort(g.final, 30) || 'Long terme') + '</a>');
     if (r.t === 'c' || r.t === 'sb') path.push('<a href="#" onclick="objTreeSel(\'b\',' + jsAttr(b.id) + ');return false;">🌿 ' + esc(objShort(b.text, 30) || 'Moyen terme') + '</a>');
@@ -8843,7 +8878,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
         out += '<button type="button" class="ot-tab add" onclick="objTreeAdd(\'g\')"><b>🌱 Nouvel</b><span>objectif</span></button>';
         out += '</div>';
         out += '<div class="card ot-card">';
-        out += '<p class="ot-hint">Touche une case de ton arbre pour l\'écrire, la détailler (SMARTER) ou y ajouter une étape.' + ((r.g.branches || []).length > 1 ? ' Fais glisser l\'arbre si besoin ↔' : '') + '</p>';
+        out += '<div class="ot-hint-row"><p class="ot-hint">Touche une case pour l\'écrire, la détailler ou la déplacer. Le ＋ sous une case ajoute un objectif à l\'étage du dessous.</p><button type="button" class="btn ghost sm ot-fit" id="ot-fit-btn" onclick="objTreeFitToggle()">' + (OBJ_FIT ? '🔍 Agrandir' : '↔ Voir tout l\'arbre') + '</button></div>';
         out += objTreeChart(r.g);
         out += '</div>';
         out += objTreePanel(list, r);
@@ -8858,13 +8893,215 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     }
   }
   function objTreeAfterRender(el) {
+    objTreeFit();
     try {
       var tab = el.querySelector('.ot-tab.on'); if (tab && tab.scrollIntoView) tab.parentNode.scrollLeft = tab.offsetLeft - 12;
       var sel = el.querySelector('.ot-node.sel'), sc = el.querySelector('.ot-scroll');
-      if (sel && sc) sc.scrollLeft = Math.max(0, sel.offsetLeft + sel.offsetWidth / 2 - sc.clientWidth / 2);
+      if (sel && sc && !OBJ_FIT) sc.scrollLeft = Math.max(0, sel.offsetLeft + sel.offsetWidth / 2 - sc.clientWidth / 2);
       if (OBJ_SCROLL_SEL) { OBJ_SCROLL_SEL = false; var p = document.getElementById('ot-panel'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     } catch (e) {}
   }
+  // ── 🔀 Déplacer un objectif (changer son rattachement) ou le faire changer d'étage (16/12/2026) ──
+  //    On passe par un arbre simple (niveau 1 = long, 2 = moyen, 3 = court, 4 = très court), on déplace,
+  //    puis on réécrit exactement le même format de données. Rien n'est jamais supprimé.
+  var OT_LVL_NAMES = { 1: 'Objectif long terme', 2: 'Objectif moyen terme (6 à 12 mois)', 3: 'Objectif court terme (3 à 6 mois)', 4: 'Objectif à très court terme (15 jours)' };
+  var OT_LVL_OF = { g: 1, b: 2, c: 3, sb: 4 };
+  var OT_UIDP = { 1: 'og', 2: 'ob', 3: 'oc', 4: 'osb' };
+  function otCopy(o, drop) { var r = {}; Object.keys(o || {}).forEach(function(k) { if (drop.indexOf(k) < 0) r[k] = o[k]; }); return r; }
+  function otBuild(list) {
+    return list.map(function(g) {
+      return { lvl: 1, d: otCopy(g, ['branches']), kids: (g.branches || []).map(function(b) {
+        var cids = {}, subs = b.subbranches || [];
+        (b.courts || []).forEach(function(c) { cids[c.id] = 1; });
+        var kids = (b.courts || []).map(function(c) {
+          return { lvl: 3, d: otCopy(c, []), kids: subs.filter(function(sb) { return sb.courtId === c.id; }).map(function(sb) { return { lvl: 4, d: otCopy(sb, ['courtId']), kids: [] }; }) };
+        });
+        subs.forEach(function(sb) { if (!sb.courtId || !cids[sb.courtId]) kids.push({ lvl: 4, d: otCopy(sb, ['courtId']), kids: [], keepCourt: sb.courtId }); });
+        return { lvl: 2, d: otCopy(b, ['courts', 'subbranches']), kids: kids };
+      }) };
+    });
+  }
+  function otFlatten(roots) {
+    return roots.map(function(gn) {
+      var g = gn.d; g.branches = gn.kids.map(function(bn) {
+        var b = bn.d, courts = [], subs = [];
+        bn.kids.forEach(function(k) {
+          if (k.lvl === 3) {
+            courts.push(k.d);
+            k.kids.forEach(function(s) { var sb = s.d; sb.courtId = k.d.id; subs.push(sb); });
+          } else { var sb = k.d; if (k.keepCourt) sb.courtId = k.keepCourt; subs.push(sb); }
+        });
+        b.courts = courts; b.subbranches = subs;
+        return b;
+      });
+      return g;
+    });
+  }
+  function otFind(roots, id) {
+    var res = null;
+    (function walk(arr, parent) { arr.forEach(function(n, i) { if (res) return; if (n.d.id === id) res = { n: n, p: parent, arr: arr, i: i }; else walk(n.kids, n); }); })(roots, null);
+    return res;
+  }
+  function otTextOf(d) { return d.final != null && d.final !== '' ? d.final : (d.text || ''); }
+  // Met les champs d'un objectif au format de son nouvel étage (le texte s'appelle « final » au sommet).
+  function otSetLvl(n, lvl) {
+    var t = otTextOf(n.d);
+    n.lvl = lvl;
+    if (lvl === 1) { n.d.final = t; delete n.d.text; } else { n.d.text = t; delete n.d.final; }
+    if (lvl === 4 && !Array.isArray(n.d.actions)) n.d.actions = [];
+    delete n.keepCourt;
+  }
+  function otShift(n, delta) { otSetLvl(n, n.lvl + delta); n.kids.forEach(function(k) { otShift(k, delta); }); }
+  // Un objectif à très court terme qui a des actions (ou qui est coché « atteint ») et qui monte d'étage :
+  // ses actions restent dans un objectif à très court terme du même nom, juste en dessous (même identifiant,
+  // donc la to-do liste et les victoires restent reliées). Rien n'est perdu.
+  function otHolderFor(n, oldLvl) {
+    if (oldLvl !== 4 || n.lvl === 4) return null;
+    var acts = n.d.actions || [];
+    if (!acts.length && !n.d.achieved) { delete n.d.actions; return null; }
+    var holder = { lvl: 4, d: { id: n.d.id, text: otTextOf(n.d), actions: acts, smarter: n.d.smarter }, kids: [] };
+    if (n.d.achieved) { holder.d.achieved = true; holder.d.achievedAt = n.d.achievedAt || ''; }
+    if (holder.d.smarter === undefined) delete holder.d.smarter;
+    n.d.id = uid(OT_UIDP[n.lvl]); delete n.d.actions; delete n.d.achieved; delete n.d.achievedAt;
+    return holder;
+  }
+  // Remet en ordre les étages : sous un long terme il faut des moyens termes, sous un court terme des très courts…
+  function otNormalize(n) {
+    n.kids.forEach(function(k) {
+      var want = n.lvl + 1;
+      if (k.lvl !== want && !(n.lvl === 2 && k.lvl === 4)) otShift(k, want - k.lvl);
+      otNormalize(k);
+    });
+  }
+  function otMaxLvl(n) { var m = n.lvl; n.kids.forEach(function(k) { m = Math.max(m, otMaxLvl(k)); }); return m; }
+  function otIds(n, acc) { acc[n.d.id] = 1; n.kids.forEach(function(k) { otIds(k, acc); }); return acc; }
+  // Cibles possibles pour « Rattaché à » quand l'objectif est à l'étage lvl.
+  function otParents(list, lvl, excludeIds) {
+    var out = [];
+    list.forEach(function(g, gi) {
+      var gn = 'Objectif ' + (gi + 1) + (String(g.final || '').trim() ? ' · ' + objShort(g.final, 28) : '');
+      if (lvl === 2 && !excludeIds[g.id]) out.push({ id: g.id, label: '🌳 ' + gn });
+      (g.branches || []).forEach(function(b) {
+        var bl = objShort(b.text, 34) || 'Moyen terme à écrire';
+        if ((lvl === 3 || lvl === 4) && !excludeIds[b.id]) out.push({ id: b.id, label: '🌿 ' + bl + (lvl === 4 ? ' (directement)' : '') + ' — ' + gn });
+        if (lvl === 4) (b.courts || []).forEach(function(c) { if (!excludeIds[c.id]) out.push({ id: c.id, label: '🍃 ' + (objShort(c.text, 34) || 'Court terme à écrire') + ' — ' + bl }); });
+      });
+    });
+    return out;
+  }
+  function otMove(id, newLvl, parentId, together) {
+    var list = getObjectifsList(), roots = otBuild(list), f = otFind(roots, id);
+    if (!f) return 'Objectif introuvable.';
+    var n = f.n, oldLvl = n.lvl, sub = otIds(n, {});
+    if (newLvl === 1 && oldLvl === 1) return 'C\u2019est déjà un objectif long terme.';
+    if (newLvl > 1) {
+      var pf = otFind(roots, parentId);
+      if (!pf) return 'Choisis à quel objectif le rattacher.';
+      if (together && sub[parentId]) return 'Impossible de le rattacher à l’un de ses propres sous-objectifs.';
+      if (parentId === id) return 'Impossible de le rattacher à lui-même.';
+      if (!(pf.n.lvl === newLvl - 1 || (newLvl === 4 && pf.n.lvl === 2))) return 'Ce rattachement ne correspond pas à l’étage choisi.';
+    }
+    f.arr.splice(f.i, 1);
+    if (newLvl !== oldLvl) {
+      if (together) {
+        (function mark(x) { x.wasSb = x.lvl === 4; x.kids.forEach(mark); })(n);
+        otShift(n, newLvl - oldLvl); otNormalize(n);
+        if (otMaxLvl(n) > 4) return 'Impossible : ses sous-objectifs descendraient plus bas que le très court terme. Déplace-le seul, ou déplace d\u2019abord ses sous-objectifs.';
+        (function fixHolders(x) {
+          if (x.wasSb && x.lvl < 4) { var hh = otHolderFor(x, 4); if (hh) x.kids.unshift(hh); }
+          delete x.wasSb; x.kids.forEach(function(k) { if (k !== x) fixHolders(k); });
+        })(n);
+      } else {
+        var kids = n.kids; n.kids = [];
+        var keep = null;
+        if (oldLvl === 4) { otSetLvl(n, newLvl); keep = otHolderFor(n, 4); }
+        else otSetLvl(n, newLvl);
+        if (keep) f.arr.splice(f.i, 0, keep);
+        else if (kids.length) {
+          var ph = { lvl: oldLvl, d: { id: uid(OT_UIDP[oldLvl]) }, kids: kids };
+          if (oldLvl === 1) ph.d.final = ''; else ph.d.text = '';
+          if (oldLvl === 4) ph.d.actions = [];
+          f.arr.splice(f.i, 0, ph);
+        }
+      }
+    }
+    if (newLvl === 1) roots.push(n);
+    else { var p2 = otFind(roots, parentId); if (!p2) return 'Objectif de rattachement introuvable.'; p2.n.kids.push(n); }
+    var newList = otFlatten(roots);
+    otHistoRemap(newList);
+    saveObjectifsList(newList);
+    var gOf = null; newList.forEach(function(g) { if (!gOf && otFind(otBuild([g]), n.d.id)) gOf = g.id; });
+    OBJ_TAB = gOf; OBJ_SEL = { t: { 1: 'g', 2: 'b', 3: 'c', 4: 'sb' }[n.lvl], id: n.d.id }; OBJ_SCROLL_SEL = true;
+    return '';
+  }
+  // Les petites victoires suivent l'objectif : même étage, même objectif long terme.
+  function otHistoRemap(list) {
+    try {
+      var h = getObjHisto(); if (!h.length) return;
+      var pre = {}, goal = {};
+      list.forEach(function(g) {
+        var gt = String(g.final || '').slice(0, 120);
+        pre[g.id] = 'g'; goal[g.id] = [g.id, gt];
+        (g.branches || []).forEach(function(b) {
+          pre[b.id] = 'b'; goal[b.id] = [g.id, gt];
+          (b.courts || []).forEach(function(c) { pre[c.id] = 'c'; goal[c.id] = [g.id, gt]; });
+          (b.subbranches || []).forEach(function(sb) { pre[sb.id] = 's'; goal[sb.id] = [g.id, gt]; (sb.actions || []).forEach(function(a) { goal[a.id] = [g.id, gt]; }); });
+        });
+      });
+      var lvlName = { g: 'long', b: 'moyen', c: 'court', s: 'tres' }, changed = false;
+      h.forEach(function(e) {
+        var m = /^([gbcsa])_(.+)$/.exec(String(e.ref || '')); if (!m) return;
+        var id = m[2];
+        if (m[1] !== 'a' && pre[id] && pre[id] !== m[1]) { e.ref = pre[id] + '_' + id; e.level = lvlName[pre[id]]; if (pre[id] === 'g') e.text = goal[id][1]; changed = true; }
+        if (goal[id] && e.gid !== goal[id][0]) { e.gid = goal[id][0]; e.gtxt = goal[id][1]; changed = true; }
+      });
+      if (changed) setJSON(OBJ_HISTO_KEY, h);
+    } catch (e) {}
+  }
+  var OT_MOVE_UI = {};
+  function otMoveHtml(list, t, o) {
+    var cur = OT_LVL_OF[t], st = OT_MOVE_UI[o.id] || {}, lvl = st.lvl || cur;
+    var f = otFind(otBuild(list), o.id), hasKids = f && (f.n.kids.length > 0 || (cur === 4 && ((o.actions || []).length || o.achieved)));
+    var ex = f ? otIds(f.n, {}) : {}; ex[o.id] = 1;
+    var parents = lvl > 1 ? otParents(list, lvl, ex) : [];
+    var h = '<details class="obj-smarter ot-move"' + (st.open ? ' open' : '') + ' ontoggle="otMoveUi(' + jsAttr(o.id) + ',\'open\',this.open,true)"><summary>🔀 Déplacer ou changer d’étage</summary><div class="obj-smarter-body">';
+    h += '<label class="ot-ml">Étage</label><select onchange="otMoveUi(' + jsAttr(o.id) + ',\'lvl\',+this.value)">';
+    [1, 2, 3, 4].forEach(function(l) { h += '<option value="' + l + '"' + (l === lvl ? ' selected' : '') + '>' + OT_LVL_NAMES[l] + (l === cur ? ' (actuel)' : '') + '</option>'; });
+    h += '</select>';
+    if (lvl > 1) {
+      h += '<label class="ot-ml">Rattaché à</label>';
+      if (!parents.length) h += '<p class="card-sub" style="margin:4px 0;">Aucun objectif disponible à l’étage du dessus : crée-le d’abord.</p>';
+      else {
+        var pid = st.pid && parents.some(function(p) { return p.id === st.pid; }) ? st.pid : '';
+        h += '<select id="ot-mv-p-' + o.id + '" onchange="otMoveUi(' + jsAttr(o.id) + ',\'pid\',this.value,true)"><option value="">Choisis…</option>' + parents.map(function(p) { return '<option value="' + p.id + '"' + (p.id === pid ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select>';
+      }
+    }
+    if (lvl !== cur && hasKids) {
+      var tog = st.tog !== false;
+      h += '<label class="ot-ml">Ce qu’il y a en dessous</label>';
+      h += '<label class="ot-radio"><input type="radio" name="ot-tog-' + o.id + '"' + (tog ? ' checked' : '') + ' onchange="otMoveUi(' + jsAttr(o.id) + ',\'tog\',true,true)"> ' + (lvl < cur ? 'Tout monte' : 'Tout descend') + ' avec lui (ses sous-objectifs et ses actions)</label>';
+      h += '<label class="ot-radio"><input type="radio" name="ot-tog-' + o.id + '"' + (tog ? '' : ' checked') + ' onchange="otMoveUi(' + jsAttr(o.id) + ',\'tog\',false,true)"> Il ' + (lvl < cur ? 'monte' : 'descend') + ' seul : ' + (cur === 4 ? 'ses actions restent à leur place, dans un objectif à très court terme du même nom' : 'ses sous-objectifs restent à leur place, sous une case vide « À écrire » que tu pourras remplir ou déplacer') + '</label>';
+    }
+    h += '<div class="btn-row"><button class="btn sm" onclick="otMoveGo(' + jsAttr(o.id) + ',' + cur + ')">✓ Valider le déplacement</button></div>';
+    h += '<p class="points-note" style="margin-top:4px;">Rien n’est supprimé : textes, SMARTER, actions et victoires suivent l’objectif.</p>';
+    return h + '</div></details>';
+  }
+  function otMoveUi(id, k, v, noRender) {
+    var st = OT_MOVE_UI[id] = OT_MOVE_UI[id] || {};
+    st[k] = v; if (k === 'lvl') st.pid = '';
+    if (!noRender) renderObjectifs();
+  }
+  function otMoveGo(id, cur) {
+    var st = OT_MOVE_UI[id] || {}, lvl = st.lvl || cur, pid = '';
+    var sel = document.getElementById('ot-mv-p-' + id); if (sel) pid = sel.value;
+    if (lvl > 1 && !pid) { mhToast('Choisis à quel objectif le rattacher'); return; }
+    var err = otMove(id, lvl, pid, st.tog !== false);
+    if (err) { mhToast(err); return; }
+    delete OT_MOVE_UI[id];
+    renderObjectifs();
+    mhToast('🔀 Objectif déplacé');
+  }
+  window.otMoveUi = otMoveUi; window.otMoveGo = otMoveGo;
   function renderObjectifs() {
     var el = document.getElementById('view-objectifs');
     if (!el) return;
