@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2026-12-26-eclosion';
+window.MEP_BUILD_VERSION = '2026-12-26-eclosion-rappels';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -11014,7 +11014,7 @@ var ECL = {
   tranche: 5, temps: 1, tempsMax: 3,  // une goutte par tranche de 5 minutes passées dans l'appli, 3 au maximum
   grace: 3,                           // jours manqués (= rappels) avant que la jauge commence à baisser
   baisse: 0.10,                       // part de la jauge perdue ensuite par jour manqué
-  rappels: false                      // 🔔 à passer à true quand la fonction serveur « rappelsEclosion » est installée
+  rappels: true                      // 🔔 à passer à true quand la fonction serveur « rappelsEclosion » est installée
 };
 var ECL_NOMS = ['Se reconnecter à soi', 'Libérer ses émotions', 'Se reconstruire en douceur', 'S’épanouir pleinement', 'Rayonner dans sa vie'];
 var ECL_VUES = {}; ECL_VUES[VISION_KEY] = 'vision'; ECL_VUES[MANTRA_KEY] = ECL_VUES[CURRENT_MANTRA_KEY] = 'mantra'; ECL_VUES[INNERCHILD_KEY] = 'enfant'; ECL_VUES[OBJECTIFS_KEY] = 'objectifs';
