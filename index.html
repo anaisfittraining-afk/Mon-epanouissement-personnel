@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
+window.MEP_BUILD_VERSION = '2026-12-31-synchro-ouverture';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -1431,7 +1431,7 @@ window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
     } else if (k === ECL_KEY) {
       next = eclMerge(local, incoming);
       if (next !== incoming) mepRepush(k, next);
-    } else if (hadPending) {
+    } else if (hadPending && local !== null && !(SYNC_SEEN && local === SYNC_SEEN[k])) {
       return false;                       // modifications locales pas encore envoyées : on ne les écrase pas
     } else if (k === JOUR_DAILY_KEY || k === JOUR_WEEKLY_KEY) {
       mepBackupSnapshot(k, local);
@@ -1470,6 +1470,18 @@ window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
     }, true);
   }
   var SYNC_REV = 0;
+  // 31/12/2026 : à l'ouverture, l'appli enregistre toute seule un brouillon de bilan avant d'avoir lu le cloud. Ce n'est PAS une
+  // modification de la personne : avant, cela suffisait à faire ignorer (puis écraser) ce qui avait été changé sur un autre appareil.
+  // Ne comptent que les changements restés en attente à la dernière fermeture, ou faits depuis l'ouverture en touchant l'écran.
+  var SYNC_PENDING_AT_START = false;
+  try { SYNC_PENDING_AT_START = localStorage.getItem(SYNC_PENDING_KEY) === '1'; } catch (e) {}
+  // Dernière valeur connue du cloud, donnée par donnée. Une donnée identique à celle-ci n'a pas été changée ici : on accepte donc
+  // toujours celle d'un autre appareil, et on ne la renvoie pas (avant, chaque envoi renvoyait TOUT et pouvait écraser un changement récent).
+  var SYNC_SEEN = null;
+  function syncSee(o, siIdentique) {
+    if (!SYNC_SEEN) SYNC_SEEN = {};
+    SYNC_KEYS.forEach(function(k) { if (o && typeof o[k] === 'string' && (!siIdentique || o[k] === localStorage.getItem(k))) SYNC_SEEN[k] = o[k]; });
+  }
   function scheduleSyncPublish() {
     // Mode aperçu coach : on laisse la page fonctionner normalement en local (pour que l'affichage
     // reste cohérent si la coach clique quelque part), mais on n'envoie jamais rien vers Firebase —
@@ -1493,11 +1505,12 @@ window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
     // est arrivé le 11/09/2026 : le code d'accès et l'identité d'une cliente ont disparu du serveur
     // parce qu'un envoi partiel (une seule clé locale non vide) avait remplacé tout son dossier.
     var patch = {};
-    Object.keys(state).forEach(function(k) { if (state[k] != null) patch[k] = state[k]; });
+    Object.keys(state).forEach(function(k) { if (state[k] != null && !(SYNC_SEEN && SYNC_SEEN[k] === state[k])) patch[k] = state[k]; });
     patch._from = getClientId();
     patch._at = Date.now();
     var myRev = SYNC_REV;
     fbDB.ref(fbStatePath()).update(patch).then(function() {
+      syncSee(patch);
       // Le marqueur « pas encore envoyé » ne s'efface QUE quand le serveur a vraiment confirmé (et si rien n'a changé depuis).
       if (myRev === SYNC_REV) { try { localStorage.removeItem(SYNC_PENDING_KEY); } catch (e) {} }
       setSyncStatus('✅ Synchro : à jour (' + nowHM() + ')');
@@ -1568,7 +1581,8 @@ window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
       if (!firstLoadDone) {
         firstLoadDone = true;
         MEP_REPUSH = false;
-        if (data) applySyncState(data, hasPendingLocalChanges);
+        if (data) applySyncState(data, SYNC_PENDING_AT_START || (hasPendingLocalChanges && MEP_LAST_TOUCH > 0));
+        if (data) syncSee(data);
         if (!data || hasPendingLocalChanges || MEP_REPUSH) {
           setSyncStatus(data ? '🔄 Synchro : envoi des changements en attente…' : '🆕 Synchro : première sauvegarde…');
           doSyncPublish();
@@ -1581,8 +1595,9 @@ window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
         return;
       }
       if (!data) return;
-      if (data._from === getClientId()) return;   // simple écho de notre propre envoi : la confirmation vient de update().then
+      if (data._from === getClientId()) { syncSee(data, true); return; }   // simple écho de notre propre envoi : la confirmation vient de update().then
       var changedByOther = applySyncState(data, hasPendingLocalChanges);
+      syncSee(data);
       if (changedByOther) {
         mepSafeReload();
         setSyncStatus('✅ Synchro : mise à jour reçue (' + nowHM() + ')');
