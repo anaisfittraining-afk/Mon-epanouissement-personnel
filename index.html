@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2026-12-30-previsions-cycle';
+window.MEP_BUILD_VERSION = '2026-12-31-donnees-separees';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -1638,20 +1638,27 @@ window.MEP_BUILD_VERSION = '2026-12-30-previsions-cycle';
     meta[key] = ts;
     try { keysyncOriginalSetItem(KEYSYNC_META_KEY, JSON.stringify(meta)); } catch (e) {}
   }
+  // 🔒 31/12/2026 : toutes les applis (et le tableau de bord) partagent le même stockage du navigateur. On n'envoie, ne reçoit et
+  // n'efface donc QUE les données de cet espace (c_<code>_…) et quelques réglages de cette appli, jamais celles d'une autre appli
+  // ni d'un autre espace ouvert en aperçu. NE PAS élargir : ce dossier du cloud est lisible sans connexion.
+  function keysyncOwn(k) {
+    k = String(k);
+    return k.indexOf(NS) === 0 || k === 'ep_profile_photo_' + CLIENT_CODE || k === 'mep_me_firstseen' || k === 'me_listen_rate' || k === 'app_news_seen_v1';
+  }
   function keysyncSchedule(key, value) {
-    if (PREVIEW_MODE || KEYSYNC_EXCLUDE[key]) return;
+    if (PREVIEW_MODE || KEYSYNC_EXCLUDE[key] || !keysyncOwn(key)) return;
     clearTimeout(keysyncTimers[key]);
     keysyncTimers[key] = setTimeout(function() { keysyncPushKey(key, value); }, 900);
   }
   function keysyncPushKey(key, value) {
-    if (PREVIEW_MODE || !fbDB) return;
+    if (PREVIEW_MODE || !fbDB || !keysyncOwn(key)) return;
     var now = Date.now();
     fbDB.ref(fbKeysPath() + '/' + keysyncSafeKey(key)).set({ v: value, t: now }).then(function() {
       keysyncSetMetaTs(key, now);
     }).catch(function(err) { console.error('Sauvegarde cloud de "' + key + '" impossible :', err); });
   }
   function keysyncPushRemove(key) {
-    if (PREVIEW_MODE || !fbDB) return;
+    if (PREVIEW_MODE || !fbDB || !keysyncOwn(key)) return;
     var now = Date.now();
     fbDB.ref(fbKeysPath() + '/' + keysyncSafeKey(key)).remove().then(function() {
       keysyncSetMetaTs(key, now);
@@ -1664,7 +1671,7 @@ window.MEP_BUILD_VERSION = '2026-12-30-previsions-cycle';
     var meta = keysyncGetMeta();
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (KEYSYNC_EXCLUDE[k] || meta[k]) continue;
+      if (KEYSYNC_EXCLUDE[k] || meta[k] || !keysyncOwn(k)) continue;
       keysyncPushKey(k, localStorage.getItem(k));
     }
   }
@@ -1675,7 +1682,7 @@ window.MEP_BUILD_VERSION = '2026-12-30-previsions-cycle';
     var rawKey = snap.key;
     var v = snap.val();
     if (!v || typeof v.t !== 'number') return;
-    if (KEYSYNC_EXCLUDE[rawKey]) return;
+    if (KEYSYNC_EXCLUDE[rawKey] || !keysyncOwn(rawKey)) return;
     if (rawKey !== ALIMENTATION_KEY) {
       if (SYNC_KEYS.indexOf(rawKey) >= 0) return;
       if (live !== true && localStorage.getItem(rawKey) !== null) return;
@@ -1709,7 +1716,7 @@ window.MEP_BUILD_VERSION = '2026-12-30-previsions-cycle';
   }
   function keysyncApplyRemoved(snap) {
     var rawKey = snap.key;
-    if (KEYSYNC_EXCLUDE[rawKey] || !keysyncOriginalRemoveItem) return;
+    if (KEYSYNC_EXCLUDE[rawKey] || !keysyncOwn(rawKey) || !keysyncOriginalRemoveItem) return; // effacer une vieille copie du cloud ne doit rien retirer du navigateur
     try { keysyncOriginalRemoveItem(rawKey); } catch (e) {}
   }
   function keysyncShowIncompleteWarning() {
