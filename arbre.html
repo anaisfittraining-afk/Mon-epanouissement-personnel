@@ -811,12 +811,15 @@ html.emb header{display:none}html.emb .treecard{position:relative;z-index:3;will
     return {courts:out,free:free};}
   /* ===== Ma forêt : un petit arbre par objectif à très court terme, qui grandit à chaque niveau validé ===== */
   function trunc(t,n){t=String(t);return t.length>n?t.slice(0,n-1)+'…':t;}
-  function unitsOf(b){var o=courtsOf(b),u=o.courts.map(function(x){return {c:x.c,label:txt(x.c),subs:x.subs,ok:x.subs.length>0&&x.subs.every(sbDone)};});
+  /* étape à 1-2 mois (b.proches) sans objectif à 15 jours : ce qui est au-dessus n'est pas encore atteint */
+  function procheVide(b,cid){var C={};(b.courts||[]).forEach(function(c){C[c.id]=1;});var k=function(x){return C[x.courtId]?x.courtId:'';};
+    return (b.proches||[]).some(function(p){return k(p)===cid&&!(b.subbranches||[]).some(function(x){return x.procheId===p.id&&k(x)===cid;});});}
+  function unitsOf(b){var o=courtsOf(b),u=o.courts.map(function(x){return {c:x.c,label:txt(x.c),subs:x.subs,ok:x.subs.length>0&&x.subs.every(sbDone)&&!procheVide(b,x.c.id)};});
     o.free.forEach(function(sb){u.push({c:null,label:'',subs:[sb],ok:sbDone(sb)});});return u;}
   function forestCompute(){var trees=[],goals=[];
     (APP.goals||[]).forEach(function(g,gi){var gl={g:g,label:String(g.final||'').trim(),gi:gi,moy:[]};
       (g.branches||[]).forEach(function(b){var u=unitsOf(b),named=!!txt(b);
-        gl.moy.push({b:b,label:txt(b),named:named,units:u,ok:named&&u.length>0&&u.every(function(x){return x.ok;})});});
+        gl.moy.push({b:b,label:txt(b),named:named,units:u,ok:named&&u.length>0&&u.every(function(x){return x.ok;})&&!procheVide(b,'')});});
       var named=gl.moy.filter(function(m){return m.named;});
       gl.ok=!!gl.label&&named.length>0&&named.every(function(m){return m.ok;});
       gl.moy.forEach(function(m){m.units.forEach(function(u){u.subs.forEach(function(sb){

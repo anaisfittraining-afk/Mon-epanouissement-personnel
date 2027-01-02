@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2026-12-31-synchro-ouverture';
+window.MEP_BUILD_VERSION = '2027-01-02-objectifs-1-2-mois';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -429,6 +429,7 @@ window.MEP_BUILD_VERSION = '2026-12-31-synchro-ouverture';
   .obj-branch::before { content: ''; position: absolute; left: -16px; top: 13px; width: 16px; height: 3px; background: #cdbfa0; }
   .obj-branch-label { font-size: 10.5px; font-weight: 800; color: var(--green); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px; }
   .obj-court { background: #F3F6EE; border: 1px solid #DDE6D2; border-radius: 16px; padding: 10px 10px 8px; margin-top: 10px; }
+  .obj-proche { background: #FBF6EA; border: 1px solid #E8DBBB; border-radius: 14px; padding: 9px 10px 8px; margin-top: 10px; }
   .obj-court-label { font-size: 12px; font-weight: 800; color: #4F7358; margin-bottom: 6px; }
   .obj-court-sel { width: 100%; margin-top: 6px; font-size: 12.5px; }
   .obj-free-note { font-size: 12px; color: var(--muted, #7B6A5E); margin: 10px 0 2px; font-weight: 700; }
@@ -500,6 +501,8 @@ window.MEP_BUILD_VERSION = '2026-12-31-synchro-ouverture';
   .ot-node.ot-g { width: 170px; background: linear-gradient(135deg, #6F8F6C, #4F7358); border-color: #4F7358; color: #fff; }
   .ot-node.ot-g .ot-meta { background: rgba(255,255,255,.22); color: #fff; }
   .ot-node.ot-b { background: #E7EEE1; border-color: #C9DAC4; }
+  .ot-node.ot-m { background: #FBF3E4; border-color: #E3D3AE; }
+  .ot-node.ot-m.free { border-style: dashed; }
   .ot-node.ot-sb { background: #fffaf0; border-color: #e6dcc6; }
   .ot-node.ot-sb.free { border-style: dashed; }
   .ot-node.done:not(.ot-g) { background: #DCE8D6; border-color: #4F7358; }
@@ -8390,6 +8393,16 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var v = getJSON(OBJECTIFS_KEY, null);
     return Array.isArray(v) ? v : [];
   }
+  // ── Échelon « 1 à 2 mois » (02/01/2027), facultatif, entre 3-6 mois et 15 jours : b.proches, chacun rattaché par courtId.
+  //    Un objectif à 15 jours y est rattaché par procheId ET garde le courtId de son 3-6 mois. Si les deux ne
+  //    concordent plus (appareil pas à jour), c'est courtId qui compte : il réapparaît sous le 3-6 mois, jamais perdu.
+  function objCourtId(b, o) { return o && o.courtId && (b.courts || []).some(function(c) { return c.id === o.courtId; }) ? o.courtId : ''; }
+  function objProcheId(b, sb) {
+    var p = sb && sb.procheId ? (b.proches || []).filter(function(x) { return x.id === sb.procheId; })[0] : null;
+    return p && objCourtId(b, p) === objCourtId(b, sb) ? p.id : '';
+  }
+  function objProchesOf(b, cid) { return (b.proches || []).filter(function(p) { return objCourtId(b, p) === (cid || ''); }); }
+  function objSubsOf(b, cid, pid) { return (b.subbranches || []).filter(function(x) { return pid ? objProcheId(b, x) === pid : !objProcheId(b, x) && objCourtId(b, x) === (cid || ''); }); }
   // ── Paliers en cascade : quand tous les objectifs à très court terme rattachés à un objectif de 3-6 mois sont atteints,
   //    celui-ci est atteint ; quand tous les 3-6 mois (et objectifs libres) d'un moyen terme le sont, le moyen terme l'est ;
   //    quand tous les moyens termes le sont, l'objectif long terme l'est. Rien à cocher à la main : tout se déduit.
@@ -8401,16 +8414,11 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     }
     list.forEach(function(g) {
       (g.branches || []).forEach(function(b) {
-        var cids = {}, ok = true, subs = b.subbranches || [];
-        (b.courts || []).forEach(function(c) {
-          cids[c.id] = 1;
-          var mine = subs.filter(function(x) { return x.courtId === c.id; });
-          var d = mine.length > 0 && mine.every(function(x) { return x.achieved; });
-          lvl(c, d, 'court', g);
-          if (!d) ok = false;
-        });
-        subs.forEach(function(x) { if ((!x.courtId || !cids[x.courtId]) && !x.achieved) ok = false; });
-        lvl(b, ((b.courts || []).length + subs.length) > 0 && ok, 'moyen', g);
+        var all = function(L) { return L.every(function(x) { return x.achieved; }); };
+        (b.proches || []).forEach(function(p) { var mine = objSubsOf(b, '', p.id); lvl(p, mine.length > 0 && all(mine), 'proche', g); });
+        (b.courts || []).forEach(function(c) { var mine = objProchesOf(b, c.id).concat(objSubsOf(b, c.id)); lvl(c, mine.length > 0 && all(mine), 'court', g); });
+        var units = (b.courts || []).concat(objProchesOf(b, ''), objSubsOf(b, ''));
+        lvl(b, units.length > 0 && all(units), 'moyen', g);
       });
       var br = g.branches || [];
       lvl(g, br.length > 0 && br.every(function(b) { return b.achieved; }), 'long', g);
@@ -8438,6 +8446,9 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
           });
           note('s_' + sb.id, !!sb.achieved, function() { return { type: 'palier', level: 'tres', gid: g.id, gtxt: gt, sbid: sb.id, ctx: '', text: String(sb.text || '').slice(0, 200), at: sb.achievedAt ? sb.achievedAt + 'T12:00:00.000Z' : '' }; });
         });
+        (b.proches || []).forEach(function(p) {
+          note('m_' + p.id, !!p.achieved, function() { return { type: 'palier', level: 'proche', gid: g.id, gtxt: gt, ctx: '', text: String(p.text || '').slice(0, 200), at: p.achievedAt ? p.achievedAt + 'T12:00:00.000Z' : '' }; });
+        });
         (b.courts || []).forEach(function(c) {
           note('c_' + c.id, !!c.achieved, function() { return { type: 'palier', level: 'court', gid: g.id, gtxt: gt, ctx: '', text: String(c.text || '').slice(0, 200), at: c.achievedAt ? c.achievedAt + 'T12:00:00.000Z' : '' }; });
         });
@@ -8455,7 +8466,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     try { objHistoSync(v); } catch (e) {}
     if (news.length) {
       var top = news[news.length - 1];
-      var msg = { court: '🍃 Objectif court terme (3 à 6 mois) atteint !', moyen: '🌿 Objectif moyen terme atteint, bravo !', long: '🌳 Objectif long terme atteint : ton arbre est au sommet !' }[top.level];
+      var msg = { proche: '☘️ Objectif proche (1 à 2 mois) atteint !', court: '🍃 Objectif court terme (3 à 6 mois) atteint !', moyen: '🌿 Objectif moyen terme atteint, bravo !', long: '🌳 Objectif long terme atteint : ton arbre est au sommet !' }[top.level];
       if (msg) setTimeout(function() { try { mhToast(msg); } catch (e) {} }, 700);
     }
   }
@@ -8509,7 +8520,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     saveObjectifsList(list);
     renderObjectifs();
   }
-  function objAddSubBranch(gid, bid, cid) {
+  function objAddSubBranch(gid, bid, cid, pid) {
     var list = getObjectifsList();
     var g = list.find(function(x){ return x.id === gid; });
     if (!g) return;
@@ -8517,6 +8528,8 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     if (!b) return;
     if (!b.subbranches) b.subbranches = [];
     var nsb = { id: uid('osb'), text: '', actions: [] };
+    var np = pid ? (b.proches||[]).find(function(x){ return x.id === pid; }) : null;
+    if (np) { nsb.procheId = pid; cid = objCourtId(b, np); }
     if (cid) nsb.courtId = cid;
     b.subbranches.push(nsb);
     saveObjectifsList(list);
@@ -8547,6 +8560,35 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     c.text = document.getElementById('obj-court-' + cid).value;
     saveObjectifsList(list);
   }
+  function objAddProche(gid, bid, cid) {
+    var list = getObjectifsList();
+    var g = list.find(function(x){ return x.id === gid; });
+    var b = g && (g.branches||[]).find(function(x){ return x.id === bid; });
+    if (!b) return;
+    if (!b.proches) b.proches = [];
+    var np = { id: uid('om'), text: '' };
+    if (cid) np.courtId = cid;
+    b.proches.push(np);
+    saveObjectifsList(list);
+    renderObjectifs();
+  }
+  function objSaveProcheText(gid, bid, pid) {
+    var list = getObjectifsList(), p = objSmObj(list, 'm', gid, bid, pid);
+    if (!p) return;
+    p.text = document.getElementById('obj-proche-' + pid).value;
+    saveObjectifsList(list);
+  }
+  // Retirer un objectif à 1-2 mois ne supprime rien en dessous : ses objectifs à 15 jours remontent d'un cran.
+  function objRemoveProche(gid, bid, pid) {
+    var list = getObjectifsList();
+    var g = list.find(function(x){ return x.id === gid; });
+    var b = g && (g.branches||[]).find(function(x){ return x.id === bid; });
+    if (!b) return;
+    b.proches = (b.proches||[]).filter(function(x){ return x.id !== pid; });
+    (b.subbranches||[]).forEach(function(sb){ if (sb.procheId === pid) delete sb.procheId; });
+    saveObjectifsList(list);
+    renderObjectifs();
+  }
   // Retirer un objectif à 3-6 mois ne supprime pas ses objectifs à très court terme : ils sont simplement détachés.
   function objRemoveCourt(gid, bid, cid) {
     var list = getObjectifsList();
@@ -8555,7 +8597,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var b = (g.branches||[]).find(function(x){ return x.id === bid; });
     if (!b) return;
     b.courts = (b.courts||[]).filter(function(x){ return x.id !== cid; });
-    (b.subbranches||[]).forEach(function(sb){ if (sb.courtId === cid) delete sb.courtId; });
+    (b.subbranches||[]).concat(b.proches||[]).forEach(function(x){ if (x.courtId === cid) delete x.courtId; });
     saveObjectifsList(list);
     renderObjectifs();
   }
@@ -8567,6 +8609,9 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     if (!b) return;
     var sb = (b.subbranches||[]).find(function(x){ return x.id === sbid; });
     if (!sb) return;
+    var np = (b.proches||[]).find(function(x){ return x.id === cid; }); // cid peut désigner un 3-6 mois ou un 1-2 mois
+    delete sb.procheId;
+    if (np) { sb.procheId = np.id; cid = objCourtId(b, np); }
     if (cid) sb.courtId = cid; else delete sb.courtId;
     saveObjectifsList(list);
     renderObjectifs();
@@ -8579,10 +8624,14 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     out += '<button class="action-del" onclick="objRemoveSubBranch(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ')">✕</button>';
     out += '</div>';
     var cs = (b.courts||[]);
-    if (cs.length) {
-      out += '<select class="obj-court-sel" onchange="objSetCourt(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',this.value)"><option value="">Rattaché à : aucun objectif à 3-6 mois</option>';
+    var ps = (b.proches||[]), pidSb = objProcheId(b, sb);
+    if (cs.length || ps.length) {
+      out += '<select class="obj-court-sel" onchange="objSetCourt(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(sb.id) + ',this.value)"><option value="">Rattaché à : aucun objectif ' + (ps.length ? 'intermédiaire' : 'à 3-6 mois') + '</option>';
       cs.forEach(function(c, ci) {
-        out += '<option value="' + c.id + '"' + (sb.courtId === c.id ? ' selected' : '') + '>Rattaché à : ' + esc(c.text || ('Objectif 3-6 mois n°' + (ci+1))) + '</option>';
+        out += '<option value="' + c.id + '"' + (!pidSb && sb.courtId === c.id ? ' selected' : '') + '>Rattaché à : ' + esc(c.text || ('Objectif 3-6 mois n°' + (ci+1))) + (ps.length ? ' (3 à 6 mois)' : '') + '</option>';
+      });
+      ps.forEach(function(p, pi) {
+        out += '<option value="' + p.id + '"' + (pidSb === p.id ? ' selected' : '') + '>Rattaché à : ' + esc(p.text || ('Objectif 1-2 mois n°' + (pi+1))) + ' (1 à 2 mois)</option>';
       });
       out += '</select>';
     }
@@ -8643,6 +8692,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var b = (g.branches||[]).find(function(x){ return x.id === bid; });
     if (!b) return null;
     if (lvl === 'b') return b;
+    if (lvl === 'm') return (b.proches||[]).find(function(x){ return x.id === xid; }) || null;
     if (lvl === 'c') return (b.courts||[]).find(function(x){ return x.id === xid; }) || null;
     return (b.subbranches||[]).find(function(x){ return x.id === xid; }) || null;
   }
@@ -8658,7 +8708,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var c = document.getElementById('obj-smc-' + xid);
     if (c) { var n = objSmarterCount(o); c.textContent = n + '/' + OBJ_SMARTER.length; c.className = 'obj-smc' + (n === OBJ_SMARTER.length ? ' full' : ''); }
   }
-  // lvl : 'g' (long terme), 'b' (moyen terme), 'c' (court terme), 'sb' (très court terme) — o est l'objectif lui-même.
+  // lvl : 'g' (long terme), 'b' (moyen terme), 'c' (court terme), 'm' (1 à 2 mois), 'sb' (très court terme) — o est l'objectif lui-même.
   function objSmarterHtml(lvl, g, b, o) {
     var n = objSmarterCount(o);
     var a = Array.isArray(o.smarter) ? o.smarter : [];
@@ -8775,6 +8825,18 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
 
   function objBadge(o) { return o && o.achieved ? ' <span class="obj-lvl-done">✓ atteint</span>' : ''; }
   function objProg(sbs) { if (!sbs.length) return ''; var n = sbs.filter(function(x) { return x.achieved; }).length; return ' <span class="obj-prog">' + n + '/' + sbs.length + ' à très court terme</span>'; }
+  function objProgC(b, c) { var ps = objProchesOf(b, c.id); if (!ps.length) return objProg(objSubsOf(b, c.id)); return ' <span class="obj-prog">' + ps.filter(function(x) { return x.achieved; }).length + '/' + ps.length + ' à 1-2 mois</span>'; }
+  // Une case « 1 à 2 mois » : son texte, son SMARTER (et, dans l'ancienne liste, ses objectifs à 15 jours).
+  function objProcheHtml(g, b, p, avecSubs) {
+    var mine = objSubsOf(b, '', p.id), a3 = jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(p.id);
+    var out = '<div class="obj-proche"><div class="obj-court-label">☘️ Objectif proche (1 à 2 mois)' + objBadge(p) + objProg(mine) + '</div>';
+    out += '<div style="display:flex;gap:6px;align-items:center;"><input type="text" id="obj-proche-' + p.id + '" value="' + esc(p.text) + '" placeholder="Une étape dans 1 à 2 mois…" onblur="objSaveProcheText(' + a3 + ')" style="flex:1;">';
+    out += '<button class="action-del" onclick="objRemoveProche(' + a3 + ')">✕</button></div>';
+    out += objSmarterHtml('m', g, b, p);
+    if (avecSubs) out += '<div class="obj-subbranches">' + mine.map(function(sb) { return objSubHtml(g, b, sb); }).join('') + '</div>';
+    out += '<div class="btn-row"><button class="btn ghost sm" onclick="' + (avecSubs ? 'objAddSubBranch(' : 'objTreeAdd(\'sb\',') + jsAttr(g.id) + ',' + jsAttr(b.id) + ',\'\',' + jsAttr(p.id) + ')">➕ Objectif à très court terme (15 jours)</button></div></div>';
+    return out;
+  }
   // ── 🏆 Mes petites victoires : journal daté de tout ce qui a été fait pour réussir ses objectifs ──
   var OBJ_HISTO_OPEN = false, OBJ_HISTO_FILTER = '', OBJ_HISTO_MAX = 40;
   function objHistoFilter(v) { OBJ_HISTO_FILTER = v; OBJ_HISTO_MAX = 40; renderObjectifs(); }
@@ -8801,8 +8863,8 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var arr = f ? all.filter(function(e) { return e.gid === f; }) : all;
     var wk = new Date(Date.now() - 7 * 864e5).toISOString();
     var nWeek = arr.filter(function(e) { return e.at && e.at >= wk; }).length;
-    var icons = { action: '🍃', todo: '✅', tres: '🌱', court: '🍃', moyen: '🌿', long: '🌳' };
-    var names = { action: 'Action faite', todo: 'Tâche du jour faite', tres: 'Objectif à très court terme atteint', court: 'Objectif 3 à 6 mois atteint', moyen: 'Objectif moyen terme atteint', long: 'Objectif long terme atteint' };
+    var icons = { action: '🍃', todo: '✅', tres: '🌱', proche: '☘️', court: '🍃', moyen: '🌿', long: '🌳' };
+    var names = { action: 'Action faite', todo: 'Tâche du jour faite', tres: 'Objectif à très court terme atteint', proche: 'Objectif 1 à 2 mois atteint', court: 'Objectif 3 à 6 mois atteint', moyen: 'Objectif moyen terme atteint', long: 'Objectif long terme atteint' };
     var h = '<details class="card obj-histo"' + (OBJ_HISTO_OPEN ? ' open' : '') + ' ontoggle="OBJ_HISTO_OPEN=this.open"><summary>🏆 Mes petites victoires <span class="obj-prog">' + all.length + '</span></summary>';
     if (!all.length) {
       h += '<p class="card-sub" style="margin:10px 0 0;">Dès que tu coches une action, que tu termines une tâche du jour ou que tu atteins un objectif, elle s’ajoute ici avec sa date. Tu pourras revenir sur chacune de tes victoires.</p></details>';
@@ -8852,19 +8914,22 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
         (b.courts||[]).forEach(function(c, ci) {
           cids[c.id] = 1;
           out += '<div class="obj-court">';
-          out += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)' + objBadge(c) + objProg((b.subbranches||[]).filter(function(x){ return x.courtId === c.id; })) + '</div>';
+          out += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)' + objBadge(c) + objProgC(b, c) + '</div>';
           out += '<div style="display:flex;gap:6px;align-items:center;">';
           out += '<input type="text" id="obj-court-' + c.id + '" value="' + esc(c.text) + '" placeholder="Une étape dans 3 à 6 mois…" onblur="objSaveCourtText(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')" style="flex:1;">';
           out += '<button class="action-del" onclick="objRemoveCourt(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">✕</button>';
           out += '</div>';
           out += objSmarterHtml('c', g, b, c);
           out += '<div class="obj-subbranches">';
-          (b.subbranches||[]).forEach(function(sb) { if (sb.courtId === c.id) out += objSubHtml(g, b, sb); });
+          objProchesOf(b, c.id).forEach(function(p) { out += objProcheHtml(g, b, p, true); });
+          objSubsOf(b, c.id).forEach(function(sb) { out += objSubHtml(g, b, sb); });
+          out += '<div class="btn-row"><button class="btn secondary sm" onclick="objAddProche(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">➕ Objectif proche (1 à 2 mois)</button></div>';
           out += '<div class="btn-row"><button class="btn ghost sm" onclick="objAddSubBranch(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">➕ Objectif à très court terme (15 jours)</button></div>';
           out += '</div>'; // .obj-subbranches (dans le court terme)
           out += '</div>'; // .obj-court
         });
-        var libres = (b.subbranches||[]).filter(function(sb) { return !sb.courtId || !cids[sb.courtId]; });
+        objProchesOf(b, '').forEach(function(p) { out += objProcheHtml(g, b, p, true); });
+        var libres = objSubsOf(b, '');
         var showLibres = libres.length || !(b.courts||[]).length;
         if (showLibres) {
           if (libres.length && (b.courts||[]).length) out += '<div class="obj-free-note">Objectifs à très court terme pas encore rattachés à un objectif de 3 à 6 mois :</div>';
@@ -8897,6 +8962,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       (g.branches || []).forEach(function(b) {
         if (sel.t === 'b' && b.id === sel.id) { r = { g: g, t: 'b', o: b, b: b }; }
         (b.courts || []).forEach(function(c) { if (sel.t === 'c' && c.id === sel.id) r = { g: g, t: 'c', o: c, b: b }; });
+        (b.proches || []).forEach(function(p) { if (sel.t === 'm' && p.id === sel.id) r = { g: g, t: 'm', o: p, b: b }; });
         (b.subbranches || []).forEach(function(sb) { if (sel.t === 'sb' && sb.id === sel.id) r = { g: g, t: 'sb', o: sb, b: b }; });
       });
     }
@@ -8915,29 +8981,31 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
   // Ajoute un élément avec les fonctions habituelles, puis le sélectionne pour qu'on puisse l'écrire tout de suite.
   function objTreeIds(list) {
     var ids = {};
-    list.forEach(function(g) { ids[g.id] = 1; (g.branches || []).forEach(function(b) { ids[b.id] = 1; (b.courts || []).forEach(function(c) { ids[c.id] = 1; }); (b.subbranches || []).forEach(function(sb) { ids[sb.id] = 1; }); }); });
+    list.forEach(function(g) { ids[g.id] = 1; (g.branches || []).forEach(function(b) { ids[b.id] = 1; (b.courts || []).concat(b.proches || []).forEach(function(c) { ids[c.id] = 1; }); (b.subbranches || []).forEach(function(sb) { ids[sb.id] = 1; }); }); });
     return ids;
   }
-  function objTreeAdd(kind, gid, bid, cid) {
+  function objTreeAdd(kind, gid, bid, cid, pid) {
     try { document.activeElement.blur(); } catch (e) {}
     var before = objTreeIds(getObjectifsList());
     if (kind === 'g') objAddGoal();
     else if (kind === 'b') objAddBranch(gid);
     else if (kind === 'c') objAddCourt(gid, bid);
-    else objAddSubBranch(gid, bid, cid || '');
+    else if (kind === 'm') objAddProche(gid, bid, cid || '');
+    else objAddSubBranch(gid, bid, cid || '', pid || '');
     var list = getObjectifsList(), found = null;
     list.forEach(function(g) {
       if (kind === 'g' && !before[g.id]) found = { t: 'g', id: g.id, g: g.id };
       (g.branches || []).forEach(function(b) {
         if (kind === 'b' && !before[b.id]) found = { t: 'b', id: b.id, g: g.id };
         (b.courts || []).forEach(function(c) { if (kind === 'c' && !before[c.id]) found = { t: 'c', id: c.id, g: g.id }; });
+        (b.proches || []).forEach(function(p) { if (kind === 'm' && !before[p.id]) found = { t: 'm', id: p.id, g: g.id }; });
         (b.subbranches || []).forEach(function(sb) { if (kind === 'sb' && !before[sb.id]) found = { t: 'sb', id: sb.id, g: g.id }; });
       });
     });
     if (found) { OBJ_TAB = found.g; OBJ_SEL = { t: found.t, id: found.id }; OBJ_SCROLL_SEL = true; }
     renderObjectifs();
     if (found) {
-      var f = document.getElementById({ g: 'obj-final-', b: 'obj-branch-', c: 'obj-court-', sb: 'obj-sub-' }[found.t] + found.id);
+      var f = document.getElementById({ g: 'obj-final-', b: 'obj-branch-', c: 'obj-court-', m: 'obj-proche-', sb: 'obj-sub-' }[found.t] + found.id);
       if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
     }
   }
@@ -8978,6 +9046,11 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var meta = acts.length ? '🍃 ' + nd + '/' + acts.length + ' action' + (acts.length > 1 ? 's' : '') : '';
     return '<li>' + objTreeNode('sb', sb, '🍂 15 jours', sb.text, meta, free ? 'free' : '', ['Ajouter une action', 'objTreePlusAction(' + jsAttr(sb.id) + ')']) + '</li>';
   }
+  function objTreeProcheNode(g, b, p, free) {
+    var mine = objSubsOf(b, '', p.id);
+    return '<li>' + objTreeNode('m', p, '☘️ 1 à 2 mois', p.text, mine.length ? mine.filter(function(x) { return x.achieved; }).length + '/' + mine.length + ' à 15 jours' : '', free ? 'free' : '', ['Ajouter un objectif à très court terme', 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',\'\',' + jsAttr(p.id) + ')'])
+      + (mine.length ? '<ul>' + mine.map(function(sb) { return objTreeSbNode(sb, false); }).join('') + '</ul>' : '') + '</li>';
+  }
   function objTreeChart(g) {
     var h = '<div class="ot-scroll"><div class="otree"><ul><li>';
     var br = g.branches || [];
@@ -8985,19 +9058,19 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     if (br.length) {
       h += '<ul>';
       br.forEach(function(b) {
-        var cs = b.courts || [], subs = b.subbranches || [], cids = {};
+        var cs = b.courts || [], pl = objProchesOf(b, '');
         h += '<li>' + objTreeNode('b', b, '🌿 6 à 12 mois', b.text, '', '', ['Ajouter un objectif court terme', 'objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')']);
-        cs.forEach(function(c) { cids[c.id] = 1; });
-        var libres = subs.filter(function(sb) { return !sb.courtId || !cids[sb.courtId]; });
-        if (cs.length || libres.length) {
+        var libres = objSubsOf(b, '');
+        if (cs.length || pl.length || libres.length) {
           h += '<ul>';
           cs.forEach(function(c) {
-            var mine = subs.filter(function(x) { return x.courtId === c.id; });
-            h += '<li>' + objTreeNode('c', c, '🍃 3 à 6 mois', c.text, mine.length ? mine.filter(function(x) { return x.achieved; }).length + '/' + mine.length + ' à 15 jours' : '', '', ['Ajouter un objectif à très court terme', 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')']);
-            if (mine.length) { h += '<ul>'; mine.forEach(function(sb) { h += objTreeSbNode(sb, false); }); h += '</ul>'; }
+            var mine = objSubsOf(b, c.id), ps = objProchesOf(b, c.id), nf = function(L) { return L.filter(function(x) { return x.achieved; }).length + '/' + L.length; };
+            h += '<li>' + objTreeNode('c', c, '🍃 3 à 6 mois', c.text, ps.length ? nf(ps) + ' à 1-2 mois' : mine.length ? nf(mine) + ' à 15 jours' : '', '', ['Ajouter un objectif à 1 à 2 mois', 'objTreeAdd(\'m\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')']);
+            if (ps.length || mine.length) { h += '<ul>'; ps.forEach(function(p) { h += objTreeProcheNode(g, b, p, false); }); mine.forEach(function(sb) { h += objTreeSbNode(sb, ps.length > 0); }); h += '</ul>'; }
             h += '</li>';
           });
-          libres.forEach(function(sb) { h += objTreeSbNode(sb, cs.length > 0); });
+          pl.forEach(function(p) { h += objTreeProcheNode(g, b, p, cs.length > 0); });
+          libres.forEach(function(sb) { h += objTreeSbNode(sb, cs.length + pl.length > 0); });
           h += '</ul>';
         }
         h += '</li>';
@@ -9018,8 +9091,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       h += objSmarterHtml('g', g, null, g);
       h += '<div class="btn-row"><button class="btn secondary sm" onclick="objTreeAdd(\'b\',' + jsAttr(g.id) + ')">➕ Objectif moyen terme (6 à 12 mois)</button></div>';
     } else if (r.t === 'b') {
-      var cids = {}; (b.courts || []).forEach(function(c) { cids[c.id] = 1; });
-      var libres = (b.subbranches || []).filter(function(sb) { return !sb.courtId || !cids[sb.courtId]; });
+      var libres = objSubsOf(b, '');
       var showLibres = libres.length || !(b.courts || []).length;
       h += '<div class="obj-branch-label">🌿 Objectif moyen terme (6 à 12 mois)' + objBadge(b) + '</div>';
       h += '<div style="display:flex;gap:6px;align-items:center;">';
@@ -9030,26 +9102,30 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       h += '<div class="btn-row"><button class="btn secondary sm" onclick="objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')">➕ Objectif court terme (3 à 6 mois)</button></div>';
       if (showLibres) h += '<div class="btn-row"><button class="btn ghost sm" onclick="objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',\'\')">➕ Objectif à très court terme (15 jours)</button></div>';
     } else if (r.t === 'c') {
-      var c = o, mine = (b.subbranches || []).filter(function(x) { return x.courtId === c.id; });
+      var c = o;
       h += '<div class="obj-court">';
-      h += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)' + objBadge(c) + objProg(mine) + '</div>';
+      h += '<div class="obj-court-label">🍃 Objectif court terme (3 à 6 mois)' + objBadge(c) + objProgC(b, c) + '</div>';
       h += '<div style="display:flex;gap:6px;align-items:center;">';
       h += '<input type="text" id="obj-court-' + c.id + '" value="' + esc(c.text) + '" placeholder="Une étape dans 3 à 6 mois…" onblur="objSaveCourtText(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')" style="flex:1;">';
       h += '<button class="action-del" onclick="objRemoveCourt(' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">✕</button>';
       h += '</div>';
       h += objSmarterHtml('c', g, b, c);
+      h += '<div class="btn-row"><button class="btn secondary sm" onclick="objTreeAdd(\'m\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">➕ Objectif proche (1 à 2 mois)</button></div>';
       h += '<div class="btn-row"><button class="btn ghost sm" onclick="objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(c.id) + ')">➕ Objectif à très court terme (15 jours)</button></div>';
       h += '</div>';
+    } else if (r.t === 'm') {
+      h += objProcheHtml(g, b, o, false);
     } else {
       h += objSubHtml(g, b, o);
     }
-    var same = { g: ['🌱 Un autre objectif long terme', 'objTreeAdd(\'g\')'], b: ['➕ Un autre objectif moyen terme (même objectif long terme)', 'objTreeAdd(\'b\',' + jsAttr(g.id) + ')'], c: ['➕ Un autre objectif court terme (même moyen terme)', b ? 'objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')' : ''], sb: ['➕ Un autre objectif à très court terme (même étage)', b ? 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(o.courtId && (b.courts || []).some(function(x) { return x.id === o.courtId; }) ? o.courtId : '') + ')' : ''] }[r.t];
+    var same = { g: ['🌱 Un autre objectif long terme', 'objTreeAdd(\'g\')'], b: ['➕ Un autre objectif moyen terme (même objectif long terme)', 'objTreeAdd(\'b\',' + jsAttr(g.id) + ')'], c: ['➕ Un autre objectif court terme (même moyen terme)', b ? 'objTreeAdd(\'c\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ')' : ''], m: ['➕ Un autre objectif à 1 à 2 mois (même étage)', b ? 'objTreeAdd(\'m\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(objCourtId(b, o)) + ')' : ''], sb: ['➕ Un autre objectif à très court terme (même étage)', b ? 'objTreeAdd(\'sb\',' + jsAttr(g.id) + ',' + jsAttr(b.id) + ',' + jsAttr(objCourtId(b, o)) + ',' + jsAttr(objProcheId(b, o)) + ')' : ''] }[r.t];
     if (same && same[1]) h += '<div class="btn-row"><button class="btn ghost sm" onclick="' + same[1] + '">' + same[0] + '</button></div>';
     try { h += otMoveHtml(list, r.t, o); } catch (eM) {}
     var path = [];
     if (r.t !== 'g') path.push('<a href="#" onclick="objTreeSel(\'g\',' + jsAttr(g.id) + ');return false;">🌳 ' + esc(objShort(g.final, 30) || 'Long terme') + '</a>');
-    if (r.t === 'c' || r.t === 'sb') path.push('<a href="#" onclick="objTreeSel(\'b\',' + jsAttr(b.id) + ');return false;">🌿 ' + esc(objShort(b.text, 30) || 'Moyen terme') + '</a>');
-    if (r.t === 'sb' && o.courtId) { var cc = (b.courts || []).filter(function(x) { return x.id === o.courtId; })[0]; if (cc) path.push('<a href="#" onclick="objTreeSel(\'c\',' + jsAttr(cc.id) + ');return false;">🍃 ' + esc(objShort(cc.text, 30) || 'Court terme') + '</a>'); }
+    if (r.t === 'c' || r.t === 'm' || r.t === 'sb') path.push('<a href="#" onclick="objTreeSel(\'b\',' + jsAttr(b.id) + ');return false;">🌿 ' + esc(objShort(b.text, 30) || 'Moyen terme') + '</a>');
+    if ((r.t === 'm' || r.t === 'sb') && o.courtId) { var cc = (b.courts || []).filter(function(x) { return x.id === o.courtId; })[0]; if (cc) path.push('<a href="#" onclick="objTreeSel(\'c\',' + jsAttr(cc.id) + ');return false;">🍃 ' + esc(objShort(cc.text, 30) || 'Court terme') + '</a>'); }
+    if (r.t === 'sb' && objProcheId(b, o)) { var pp = (b.proches || []).filter(function(x) { return x.id === o.procheId; })[0]; path.push('<a href="#" onclick="objTreeSel(\'m\',' + jsAttr(pp.id) + ');return false;">☘️ ' + esc(objShort(pp.text, 30) || '1 à 2 mois') + '</a>'); }
     if (path.length) h = h.replace('<div class="card ot-panel" id="ot-panel">', '<div class="card ot-panel" id="ot-panel"><div class="ot-path">↑ ' + path.join(' › ') + '</div>');
     return h + '</div>';
   }
@@ -9091,35 +9167,37 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     } catch (e) {}
   }
   // ── 🔀 Déplacer un objectif (changer son rattachement) ou le faire changer d'étage (16/12/2026) ──
-  //    On passe par un arbre simple (niveau 1 = long, 2 = moyen, 3 = court, 4 = très court), on déplace,
+  //    On passe par un arbre simple (niveau 1 = long, 2 = moyen, 3 = court, 4 = 1 à 2 mois, 5 = très court), on déplace,
   //    puis on réécrit exactement le même format de données. Rien n'est jamais supprimé.
-  var OT_LVL_NAMES = { 1: 'Objectif long terme', 2: 'Objectif moyen terme (6 à 12 mois)', 3: 'Objectif court terme (3 à 6 mois)', 4: 'Objectif à très court terme (15 jours)' };
-  var OT_LVL_OF = { g: 1, b: 2, c: 3, sb: 4 };
-  var OT_UIDP = { 1: 'og', 2: 'ob', 3: 'oc', 4: 'osb' };
+  var OT_LVL_NAMES = { 1: 'Objectif long terme', 2: 'Objectif moyen terme (6 à 12 mois)', 3: 'Objectif court terme (3 à 6 mois)', 4: 'Objectif proche (1 à 2 mois)', 5: 'Objectif à très court terme (15 jours)' };
+  var OT_LVL_OF = { g: 1, b: 2, c: 3, m: 4, sb: 5 };
+  var OT_UIDP = { 1: 'og', 2: 'ob', 3: 'oc', 4: 'om', 5: 'osb' };
+  // Étages qu'on peut sauter : 1 à 2 mois directement sous un moyen terme, 15 jours sous un moyen ou un court terme.
+  function otOk(p, k) { return k === p + 1 || (k === 4 && p === 2) || (k === 5 && p >= 2 && p < 5); }
   function otCopy(o, drop) { var r = {}; Object.keys(o || {}).forEach(function(k) { if (drop.indexOf(k) < 0) r[k] = o[k]; }); return r; }
   function otBuild(list) {
     return list.map(function(g) {
       return { lvl: 1, d: otCopy(g, ['branches']), kids: (g.branches || []).map(function(b) {
-        var cids = {}, subs = b.subbranches || [];
-        (b.courts || []).forEach(function(c) { cids[c.id] = 1; });
-        var kids = (b.courts || []).map(function(c) {
-          return { lvl: 3, d: otCopy(c, []), kids: subs.filter(function(sb) { return sb.courtId === c.id; }).map(function(sb) { return { lvl: 4, d: otCopy(sb, ['courtId']), kids: [] }; }) };
-        });
-        subs.forEach(function(sb) { if (!sb.courtId || !cids[sb.courtId]) kids.push({ lvl: 4, d: otCopy(sb, ['courtId']), kids: [], keepCourt: sb.courtId }); });
-        return { lvl: 2, d: otCopy(b, ['courts', 'subbranches']), kids: kids };
+        var nS = function(sb) { return { lvl: 5, d: otCopy(sb, ['courtId', 'procheId']), kids: [] }; };
+        var nP = function(p) { return { lvl: 4, d: otCopy(p, ['courtId']), kids: objSubsOf(b, '', p.id).map(nS) }; };
+        var kids = (b.courts || []).map(function(c) { return { lvl: 3, d: otCopy(c, []), kids: objProchesOf(b, c.id).map(nP).concat(objSubsOf(b, c.id).map(nS)) }; });
+        kids = kids.concat(objProchesOf(b, '').map(nP), objSubsOf(b, '').map(function(sb) { var n = nS(sb); n.keepCourt = sb.courtId; return n; }));
+        return { lvl: 2, d: otCopy(b, ['courts', 'proches', 'subbranches']), avecP: !!b.proches, kids: kids };
       }) };
     });
   }
   function otFlatten(roots) {
     return roots.map(function(gn) {
       var g = gn.d; g.branches = gn.kids.map(function(bn) {
-        var b = bn.d, courts = [], subs = [];
+        var b = bn.d, courts = [], proches = [], subs = [];
+        var pS = function(k, cid, pid) { var sb = k.d; delete sb.courtId; delete sb.procheId; if (cid) sb.courtId = cid; if (pid) sb.procheId = pid; subs.push(sb); };
+        var pP = function(k, cid) { var p = k.d; delete p.courtId; if (cid) p.courtId = cid; proches.push(p); k.kids.forEach(function(x) { pS(x, cid, p.id); }); };
         bn.kids.forEach(function(k) {
-          if (k.lvl === 3) {
-            courts.push(k.d);
-            k.kids.forEach(function(s) { var sb = s.d; sb.courtId = k.d.id; subs.push(sb); });
-          } else { var sb = k.d; if (k.keepCourt) sb.courtId = k.keepCourt; subs.push(sb); }
+          if (k.lvl === 3) { courts.push(k.d); k.kids.forEach(function(x) { if (x.lvl === 4) pP(x, k.d.id); else pS(x, k.d.id); }); }
+          else if (k.lvl === 4) pP(k, '');
+          else pS(k, k.keepCourt || '');
         });
+        if (proches.length || bn.avecP) b.proches = proches;
         b.courts = courts; b.subbranches = subs;
         return b;
       });
@@ -9137,18 +9215,19 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var t = otTextOf(n.d);
     n.lvl = lvl;
     if (lvl === 1) { n.d.final = t; delete n.d.text; } else { n.d.text = t; delete n.d.final; }
-    if (lvl === 4 && !Array.isArray(n.d.actions)) n.d.actions = [];
+    if (lvl === 5 && !Array.isArray(n.d.actions)) n.d.actions = [];
     delete n.keepCourt;
   }
-  function otShift(n, delta) { otSetLvl(n, n.lvl + delta); n.kids.forEach(function(k) { otShift(k, delta); }); }
+  // En descendant, un objectif à 15 jours reste à 15 jours (c'est l'étage le plus bas).
+  function otShift(n, delta) { otSetLvl(n, n.lvl + delta); n.kids.forEach(function(k) { if (!(delta > 0 && k.lvl === 5)) otShift(k, delta); }); }
   // Un objectif à très court terme qui a des actions (ou qui est coché « atteint ») et qui monte d'étage :
   // ses actions restent dans un objectif à très court terme du même nom, juste en dessous (même identifiant,
   // donc la to-do liste et les victoires restent reliées). Rien n'est perdu.
   function otHolderFor(n, oldLvl) {
-    if (oldLvl !== 4 || n.lvl === 4) return null;
+    if (oldLvl !== 5 || n.lvl === 5) return null;
     var acts = n.d.actions || [];
     if (!acts.length && !n.d.achieved) { delete n.d.actions; return null; }
-    var holder = { lvl: 4, d: { id: n.d.id, text: otTextOf(n.d), actions: acts, smarter: n.d.smarter }, kids: [] };
+    var holder = { lvl: 5, d: { id: n.d.id, text: otTextOf(n.d), actions: acts, smarter: n.d.smarter }, kids: [] };
     if (n.d.achieved) { holder.d.achieved = true; holder.d.achievedAt = n.d.achievedAt || ''; }
     if (holder.d.smarter === undefined) delete holder.d.smarter;
     n.d.id = uid(OT_UIDP[n.lvl]); delete n.d.actions; delete n.d.achieved; delete n.d.achievedAt;
@@ -9158,7 +9237,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
   function otNormalize(n) {
     n.kids.forEach(function(k) {
       var want = n.lvl + 1;
-      if (k.lvl !== want && !(n.lvl === 2 && k.lvl === 4)) otShift(k, want - k.lvl);
+      if (!otOk(n.lvl, k.lvl)) otShift(k, want - k.lvl);
       otNormalize(k);
     });
   }
@@ -9172,8 +9251,9 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       if (lvl === 2 && !excludeIds[g.id]) out.push({ id: g.id, label: '🌳 ' + gn });
       (g.branches || []).forEach(function(b) {
         var bl = objShort(b.text, 34) || 'Moyen terme à écrire';
-        if ((lvl === 3 || lvl === 4) && !excludeIds[b.id]) out.push({ id: b.id, label: '🌿 ' + bl + (lvl === 4 ? ' (directement)' : '') + ' — ' + gn });
-        if (lvl === 4) (b.courts || []).forEach(function(c) { if (!excludeIds[c.id]) out.push({ id: c.id, label: '🍃 ' + (objShort(c.text, 34) || 'Court terme à écrire') + ' — ' + bl }); });
+        if (lvl >= 3 && !excludeIds[b.id]) out.push({ id: b.id, label: '🌿 ' + bl + (lvl > 3 ? ' (directement)' : '') + ' — ' + gn });
+        if (lvl === 5) (b.proches || []).forEach(function(p) { if (!excludeIds[p.id]) out.push({ id: p.id, label: '☘️ ' + (objShort(p.text, 34) || '1 à 2 mois à écrire') + ' — ' + bl }); });
+        if (lvl >= 4) (b.courts || []).forEach(function(c) { if (!excludeIds[c.id]) out.push({ id: c.id, label: '🍃 ' + (objShort(c.text, 34) || 'Court terme à écrire') + ' — ' + bl }); });
       });
     });
     return out;
@@ -9188,28 +9268,28 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       if (!pf) return 'Choisis à quel objectif le rattacher.';
       if (together && sub[parentId]) return 'Impossible de le rattacher à l’un de ses propres sous-objectifs.';
       if (parentId === id) return 'Impossible de le rattacher à lui-même.';
-      if (!(pf.n.lvl === newLvl - 1 || (newLvl === 4 && pf.n.lvl === 2))) return 'Ce rattachement ne correspond pas à l’étage choisi.';
+      if (!otOk(pf.n.lvl, newLvl)) return 'Ce rattachement ne correspond pas à l’étage choisi.';
     }
     f.arr.splice(f.i, 1);
     if (newLvl !== oldLvl) {
       if (together) {
-        (function mark(x) { x.wasSb = x.lvl === 4; x.kids.forEach(mark); })(n);
+        (function mark(x) { x.wasSb = x.lvl === 5; x.kids.forEach(mark); })(n);
         otShift(n, newLvl - oldLvl); otNormalize(n);
-        if (otMaxLvl(n) > 4) return 'Impossible : ses sous-objectifs descendraient plus bas que le très court terme. Déplace-le seul, ou déplace d\u2019abord ses sous-objectifs.';
+        if (otMaxLvl(n) > 5) return 'Impossible : ses sous-objectifs descendraient plus bas que le très court terme. Déplace-le seul, ou déplace d\u2019abord ses sous-objectifs.';
         (function fixHolders(x) {
-          if (x.wasSb && x.lvl < 4) { var hh = otHolderFor(x, 4); if (hh) x.kids.unshift(hh); }
+          // sous un long terme, il faut un moyen terme pour porter ses actions (sinon elles n'apparaîtraient plus)
+          if (x.wasSb && x.lvl < 5) { var hh = otHolderFor(x, 5); if (hh) x.kids.unshift(x.lvl === 1 ? { lvl: 2, d: { id: uid(OT_UIDP[2]), text: hh.d.text }, kids: [hh] } : hh); }
           delete x.wasSb; x.kids.forEach(function(k) { if (k !== x) fixHolders(k); });
         })(n);
       } else {
         var kids = n.kids; n.kids = [];
         var keep = null;
-        if (oldLvl === 4) { otSetLvl(n, newLvl); keep = otHolderFor(n, 4); }
+        if (oldLvl === 5) { otSetLvl(n, newLvl); keep = otHolderFor(n, 5); }
         else otSetLvl(n, newLvl);
         if (keep) f.arr.splice(f.i, 0, keep);
         else if (kids.length) {
           var ph = { lvl: oldLvl, d: { id: uid(OT_UIDP[oldLvl]) }, kids: kids };
           if (oldLvl === 1) ph.d.final = ''; else ph.d.text = '';
-          if (oldLvl === 4) ph.d.actions = [];
           f.arr.splice(f.i, 0, ph);
         }
       }
@@ -9220,7 +9300,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     otHistoRemap(newList);
     saveObjectifsList(newList);
     var gOf = null; newList.forEach(function(g) { if (!gOf && otFind(otBuild([g]), n.d.id)) gOf = g.id; });
-    OBJ_TAB = gOf; OBJ_SEL = { t: { 1: 'g', 2: 'b', 3: 'c', 4: 'sb' }[n.lvl], id: n.d.id }; OBJ_SCROLL_SEL = true;
+    OBJ_TAB = gOf; OBJ_SEL = { t: { 1: 'g', 2: 'b', 3: 'c', 4: 'm', 5: 'sb' }[n.lvl], id: n.d.id }; OBJ_SCROLL_SEL = true;
     return '';
   }
   // Les petites victoires suivent l'objectif : même étage, même objectif long terme.
@@ -9234,12 +9314,13 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
         (g.branches || []).forEach(function(b) {
           pre[b.id] = 'b'; goal[b.id] = [g.id, gt];
           (b.courts || []).forEach(function(c) { pre[c.id] = 'c'; goal[c.id] = [g.id, gt]; });
+          (b.proches || []).forEach(function(p) { pre[p.id] = 'm'; goal[p.id] = [g.id, gt]; });
           (b.subbranches || []).forEach(function(sb) { pre[sb.id] = 's'; goal[sb.id] = [g.id, gt]; (sb.actions || []).forEach(function(a) { goal[a.id] = [g.id, gt]; }); });
         });
       });
-      var lvlName = { g: 'long', b: 'moyen', c: 'court', s: 'tres' }, changed = false;
+      var lvlName = { g: 'long', b: 'moyen', c: 'court', m: 'proche', s: 'tres' }, changed = false;
       h.forEach(function(e) {
-        var m = /^([gbcsa])_(.+)$/.exec(String(e.ref || '')); if (!m) return;
+        var m = /^([gbcmsa])_(.+)$/.exec(String(e.ref || '')); if (!m) return;
         var id = m[2];
         if (m[1] !== 'a' && pre[id] && pre[id] !== m[1]) { e.ref = pre[id] + '_' + id; e.level = lvlName[pre[id]]; if (pre[id] === 'g') e.text = goal[id][1]; changed = true; }
         if (goal[id] && e.gid !== goal[id][0]) { e.gid = goal[id][0]; e.gtxt = goal[id][1]; changed = true; }
@@ -9250,12 +9331,12 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
   var OT_MOVE_UI = {};
   function otMoveHtml(list, t, o) {
     var cur = OT_LVL_OF[t], st = OT_MOVE_UI[o.id] || {}, lvl = st.lvl || cur;
-    var f = otFind(otBuild(list), o.id), hasKids = f && (f.n.kids.length > 0 || (cur === 4 && ((o.actions || []).length || o.achieved)));
+    var f = otFind(otBuild(list), o.id), hasKids = f && (f.n.kids.length > 0 || (cur === 5 && ((o.actions || []).length || o.achieved)));
     var ex = f ? otIds(f.n, {}) : {}; ex[o.id] = 1;
     var parents = lvl > 1 ? otParents(list, lvl, ex) : [];
     var h = '<details class="obj-smarter ot-move"' + (st.open ? ' open' : '') + ' ontoggle="otMoveUi(' + jsAttr(o.id) + ',\'open\',this.open,true)"><summary>🔀 Déplacer ou changer d’étage</summary><div class="obj-smarter-body">';
     h += '<label class="ot-ml">Étage</label><select onchange="otMoveUi(' + jsAttr(o.id) + ',\'lvl\',+this.value)">';
-    [1, 2, 3, 4].forEach(function(l) { h += '<option value="' + l + '"' + (l === lvl ? ' selected' : '') + '>' + OT_LVL_NAMES[l] + (l === cur ? ' (actuel)' : '') + '</option>'; });
+    [1, 2, 3, 4, 5].forEach(function(l) { h += '<option value="' + l + '"' + (l === lvl ? ' selected' : '') + '>' + OT_LVL_NAMES[l] + (l === cur ? ' (actuel)' : '') + '</option>'; });
     h += '</select>';
     if (lvl > 1) {
       h += '<label class="ot-ml">Rattaché à</label>';
@@ -9269,7 +9350,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       var tog = st.tog !== false;
       h += '<label class="ot-ml">Ce qu’il y a en dessous</label>';
       h += '<label class="ot-radio"><input type="radio" name="ot-tog-' + o.id + '"' + (tog ? ' checked' : '') + ' onchange="otMoveUi(' + jsAttr(o.id) + ',\'tog\',true,true)"> ' + (lvl < cur ? 'Tout monte' : 'Tout descend') + ' avec lui (ses sous-objectifs et ses actions)</label>';
-      h += '<label class="ot-radio"><input type="radio" name="ot-tog-' + o.id + '"' + (tog ? '' : ' checked') + ' onchange="otMoveUi(' + jsAttr(o.id) + ',\'tog\',false,true)"> Il ' + (lvl < cur ? 'monte' : 'descend') + ' seul : ' + (cur === 4 ? 'ses actions restent à leur place, dans un objectif à très court terme du même nom' : 'ses sous-objectifs restent à leur place, sous une case vide « À écrire » que tu pourras remplir ou déplacer') + '</label>';
+      h += '<label class="ot-radio"><input type="radio" name="ot-tog-' + o.id + '"' + (tog ? '' : ' checked') + ' onchange="otMoveUi(' + jsAttr(o.id) + ',\'tog\',false,true)"> Il ' + (lvl < cur ? 'monte' : 'descend') + ' seul : ' + (cur === 5 ? 'ses actions restent à leur place, dans un objectif à très court terme du même nom' : 'ses sous-objectifs restent à leur place, sous une case vide « À écrire » que tu pourras remplir ou déplacer') + '</label>';
     }
     h += '<div class="btn-row"><button class="btn sm" onclick="otMoveGo(' + jsAttr(o.id) + ',' + cur + ')">✓ Valider le déplacement</button></div>';
     h += '<p class="points-note" style="margin-top:4px;">Rien n’est supprimé : textes, SMARTER, actions et victoires suivent l’objectif.</p>';
@@ -9301,7 +9382,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     out += backLinkHtml('developpement', '🌳 Travail intérieur');
     out += '<div class="section-head"><h2><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg></span> Mes objectifs</h2></div>';
     out += sharePrefsToggleHtml('objectifs', 'renderObjectifs');
-    out += '<p class="intro-text">Comme un arbre 🌳 : la cime, c\'est ton objectif à long terme (dans 2, 3 ou 5 ans). Les branches sont tes objectifs à moyen terme (6 à 12 mois), puis à court terme (3 à 6 mois), puis à très court terme (les 15 prochains jours, ceux de ton arbre de croissance) — avec, au bout, les actions du quotidien qui te font grandir.</p>';
+    out += '<p class="intro-text">Comme un arbre 🌳 : la cime, c\'est ton objectif à long terme (dans 2, 3 ou 5 ans). Les branches sont tes objectifs à moyen terme (6 à 12 mois), puis à court terme (3 à 6 mois), puis, si tu veux, une étape à 1 à 2 mois, puis à très court terme (les 15 prochains jours, ceux de ton arbre de croissance) — avec, au bout, les actions du quotidien qui te font grandir.</p>';
     out += objHistoHtml(list);
     if (!list.length) {
       out += '<div class="card"><p class="card-sub">Tu n\'as pas encore d\'objectif — commence par en planter un 🌱 (tu peux aussi partir d\'un grand rêve, depuis <a href="#" onclick="showView(\'reves\',null);return false;" style="color:var(--brand);font-weight:700;">🌙 Rêves</a>).</p></div>';
