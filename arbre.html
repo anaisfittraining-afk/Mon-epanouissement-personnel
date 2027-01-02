@@ -813,15 +813,17 @@ html.emb header{display:none}html.emb .treecard{position:relative;z-index:3;will
   function trunc(t,n){t=String(t);return t.length>n?t.slice(0,n-1)+'…':t;}
   /* étape à 1-2 mois (b.proches) sans objectif à 15 jours : ce qui est au-dessus n'est pas encore atteint */
   function procheVide(b,cid){var C={};(b.courts||[]).forEach(function(c){C[c.id]=1;});var k=function(x){return C[x.courtId]?x.courtId:'';};
-    return (b.proches||[]).some(function(p){return k(p)===cid&&!(b.subbranches||[]).some(function(x){return x.procheId===p.id&&k(x)===cid;});});}
-  function unitsOf(b){var o=courtsOf(b),u=o.courts.map(function(x){return {c:x.c,label:txt(x.c),subs:x.subs,ok:x.subs.length>0&&x.subs.every(sbDone)&&!procheVide(b,x.c.id)};});
-    o.free.forEach(function(sb){u.push({c:null,label:'',subs:[sb],ok:sbDone(sb)});});return u;}
+    return (b.proches||[]).some(function(p){return !p.fait&&k(p)===cid&&!(b.subbranches||[]).some(function(x){return x.procheId===p.id&&k(x)===cid;});});}
+  /* un 15 jours compte aussi quand son étape à 1-2 mois est déclarée atteinte à la main */
+  function sbOk(b,sb){return sbDone(sb)||(b.proches||[]).some(function(p){return p.fait&&p.id===sb.procheId;});}
+  function unitsOf(b){var o=courtsOf(b),u=o.courts.map(function(x){return {c:x.c,label:txt(x.c),subs:x.subs,ok:!!x.c.fait||((x.subs.length>0||(b.proches||[]).some(function(p){return p.fait&&p.courtId===x.c.id;}))&&x.subs.every(function(z){return sbOk(b,z);})&&!procheVide(b,x.c.id))};});
+    o.free.forEach(function(sb){u.push({c:null,label:'',subs:[sb],ok:sbOk(b,sb)});});return u;}
   function forestCompute(){var trees=[],goals=[];
     (APP.goals||[]).forEach(function(g,gi){var gl={g:g,label:String(g.final||'').trim(),gi:gi,moy:[]};
       (g.branches||[]).forEach(function(b){var u=unitsOf(b),named=!!txt(b);
-        gl.moy.push({b:b,label:txt(b),named:named,units:u,ok:named&&u.length>0&&u.every(function(x){return x.ok;})&&!procheVide(b,'')});});
+        gl.moy.push({b:b,label:txt(b),named:named,units:u,ok:named&&(!!b.fait||(u.length>0&&u.every(function(x){return x.ok;})&&!procheVide(b,'')))});});
       var named=gl.moy.filter(function(m){return m.named;});
-      gl.ok=!!gl.label&&named.length>0&&named.every(function(m){return m.ok;});
+      gl.ok=!!gl.label&&(!!g.fait||(named.length>0&&named.every(function(m){return m.ok;})));
       gl.moy.forEach(function(m){m.units.forEach(function(u){u.subs.forEach(function(sb){
         var p0=pSb(sb),v1=u.ok,v2=m.ok,v3=gl.ok;
         var G=0.12*Math.min(1,p0/0.8)+(v1?0.22:0)+(v2?0.26:0)+(v3?0.40:0);

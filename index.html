@@ -7,7 +7,7 @@
 // garder une ancienne version en mémoire même après une mise à jour publiée sur GitHub. Ce petit
 // script détecte tout seul qu'une nouvelle version est arrivée (en comparant MEP_BUILD_VERSION à la
 // dernière valeur vue sur cet appareil) et force un rechargement complet, sans cache, une seule fois.
-window.MEP_BUILD_VERSION = '2027-01-02-objectifs-1-2-mois';
+window.MEP_BUILD_VERSION = '2027-01-02-objectifs-dates-limites';
 (function() {
   try {
     var KEY = 'mep_build_seen_v1';
@@ -497,6 +497,17 @@ window.MEP_BUILD_VERSION = '2027-01-02-objectifs-1-2-mois';
   .ot-node .ot-txt { font-size: 12px; font-weight: 600; line-height: 1.25; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .ot-node .ot-txt.empty { font-style: italic; font-weight: 400; opacity: .7; }
   .ot-node .ot-meta { font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.7); border-radius: 99px; padding: 0 7px; }
+  .ot-node .ot-due, .obj-due-tag { font-size: 10.5px; font-weight: 800; color: #B3261E; background: #fff; border: 1px solid #E7B4AF; border-radius: 99px; padding: 0 7px; white-space: nowrap; }
+  .ot-node .ot-due.late, .obj-due-tag.late { background: #B3261E; border-color: #B3261E; color: #fff; }
+  .obj-due-box { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; }
+  .obj-due-box label { font-size: 12.5px; font-weight: 800; color: #B3261E; }
+  .obj-due-box input[type=date], .obj-pt input[type=date] { width: auto; flex: 0 1 165px; margin: 0; color: #B3261E; font-weight: 700; }
+  .obj-point { border: 1.5px solid #D98A83; }
+  .obj-point h3 { color: #B3261E; }
+  .obj-pt { border-top: 1px solid #EBDCD3; padding: 10px 0 4px; }
+  .obj-pt-t { font-weight: 700; overflow-wrap: anywhere; }
+  .obj-pt-d { font-size: 12.5px; font-weight: 700; color: #B3261E; margin: 2px 0 8px; }
+  .obj-pt .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
   .ot-node .ot-meta.ok { background: #4F7358; color: #fff; }
   .ot-node.ot-g { width: 170px; background: linear-gradient(135deg, #6F8F6C, #4F7358); border-color: #4F7358; color: #fff; }
   .ot-node.ot-g .ot-meta { background: rgba(255,255,255,.22); color: #fff; }
@@ -6791,6 +6802,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     out += renderPersonalMessageCard();
     out += '<div class="duo">' + msgHomeCardHtml(true) + urgentHomeCardHtml() + '</div>';
     out += renderTodayBilanReminderCard();
+    try { out += objPointHtml(getObjectifsList(), 3); } catch (eP) {}
     // Pilates live du jour (uniquement s'il a lieu aujourd'hui)
     try {
       if (PILATES_LIVE && PILATES_LIVE.date === todayISO()) out += renderNextPilatesLiveCard();
@@ -7144,6 +7156,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
       out += renderRitualRing(ritualsDone + rpCount(d, day).done, 4 + rpCount(d, day).n);
       updateFavicon(ritualsDone + rpCount(d, day).done, 4 + rpCount(d, day).n);
       out += renderEveningReminderBanner();
+      try { out += objPointHtml(getObjectifsList(), 3); } catch (eP) {}
       out += renderNextBilanCard();
       out += renderNextPilatesLiveCard();
 
@@ -8403,12 +8416,84 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
   }
   function objProchesOf(b, cid) { return (b.proches || []).filter(function(p) { return objCourtId(b, p) === (cid || ''); }); }
   function objSubsOf(b, cid, pid) { return (b.subbranches || []).filter(function(x) { return pid ? objProcheId(b, x) === pid : !objProcheId(b, x) && objCourtId(b, x) === (cid || ''); }); }
+  // ── 📅 Date limite (facultative, 02/01/2027) et ⏰ « Faire le point » quand elle approche ──
+  //    Rappel : 3 jours avant pour un objectif à 15 jours, 7 jours avant pour les autres, puis le jour même, puis chaque semaine
+  //    tant qu'il n'est ni fait ni replanifié. La fonction serveur rappelsObjectifs suit la même règle (objPointDu) : changer les deux.
+  var OBJ_AVANT = 7, OBJ_AVANT_SB = 3, OBJ_PAS = {};
+  function objAuj() { var d = new Date(), z = function(n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function objEcart(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
+  function objDateOk(d) { return /^20\d\d-\d\d-\d\d$/.test(String(d || '')) && !isNaN(Date.parse(d + 'T12:00:00Z')); }
+  function objDateTxt(d, long) { var o = { day: 'numeric', month: long ? 'long' : 'short', timeZone: 'UTC' }; if (d.slice(0, 4) !== objAuj().slice(0, 4)) o.year = 'numeric'; return new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', o); }
+  function objDueTag(o, cls) { if (!objDateOk(o.due) || o.achieved) return ''; var late = o.due < objAuj(); return '<span class="' + cls + (late ? ' late' : '') + '">' + (late ? '⏰ ' : '⏳ ') + esc(objDateTxt(o.due)) + '</span>'; }
+  // Faut-il faire le point ? auj = aujourd'hui, t = étage
+  function objPointDu(o, t, auj) {
+    if (!o || o.achieved || !objDateOk(o.due)) return false;
+    var j = objEcart(auj, o.due), avant = t === 'sb' ? OBJ_AVANT_SB : OBJ_AVANT, vu = objDateOk(o.dueVu) ? o.dueVu : '';
+    if (j > avant) return false;
+    if (!vu || objEcart(vu, o.due) > avant) return true;
+    return j <= 0 && (vu < o.due || objEcart(vu, auj) >= 7);
+  }
+  function objPoints(list) {
+    var R = [], auj = objAuj(), add = function(t, g, b, o) { if (objPointDu(o, t, auj)) R.push({ t: t, g: g, b: b, o: o }); };
+    (list || []).forEach(function(g) { add('g', g, null, g); (g.branches || []).forEach(function(b) { add('b', g, b, b); (b.courts || []).forEach(function(x) { add('c', g, b, x); }); (b.proches || []).forEach(function(x) { add('m', g, b, x); }); (b.subbranches || []).forEach(function(x) { add('sb', g, b, x); }); }); });
+    return R.sort(function(x, y) { return x.o.due < y.o.due ? -1 : x.o.due > y.o.due ? 1 : 0; });
+  }
+  function objPointRender() {
+    var v = document.querySelector('.view.active'), id = v ? v.id : '';
+    if (id === 'view-accueil') renderAccueil(); else if (id === 'view-aujourdhui') renderAujourdhui(); else renderObjectifs();
+  }
+  function objPointMaj(lvl, gid, bid, xid, f) { var list = getObjectifsList(), o = objSmObj(list, lvl, gid, bid, xid); if (!o) return; f(o); saveObjectifsList(list); delete OBJ_PAS[xid]; objPointRender(); }
+  function objPointFait(lvl, gid, bid, xid) {
+    objPointMaj(lvl, gid, bid, xid, function(o) { if (lvl === 'sb') { o.achieved = true; o.achievedAt = objAuj(); } else o.fait = true; });
+    mhToast('🎉 Bravo, objectif atteint !');
+  }
+  function objPointPas(xid) { OBJ_PAS[xid] = 1; objPointRender(); }
+  function objPointGarder(lvl, gid, bid, xid) { objPointMaj(lvl, gid, bid, xid, function(o) { o.dueVu = objAuj(); }); mhToast('👍 C’est noté, on en reparle bientôt'); }
+  function objPointDate(lvl, gid, bid, xid) {
+    var i = document.getElementById('obj-pt-' + xid), d = i ? i.value : '';
+    if (!objDateOk(d) || d < objAuj()) { mhToast('Choisis une nouvelle date, à partir d’aujourd’hui'); return; }
+    objPointMaj(lvl, gid, bid, xid, function(o) { o.due = d; o.dueVu = objAuj(); if (objEcart(o.dueVu, d) > (lvl === 'sb' ? OBJ_AVANT_SB : OBJ_AVANT)) delete o.dueVu; });
+    mhToast('📅 Nouvelle date : ' + objDateTxt(d, true));
+  }
+  function objPointHtml(list, max) {
+    var P = objPoints(list); if (!P.length) return '';
+    var N = { g: '🌳 Long terme', b: '🌿 6 à 12 mois', c: '🍃 3 à 6 mois', m: '☘️ 1 à 2 mois', sb: '🍂 15 jours' }, auj = objAuj();
+    var h = '<div class="card obj-point"><h3 style="margin:0 0 4px;">⏰ Faire le point</h3><p class="card-sub" style="margin:0 0 8px;">' + (P.length > 1 ? 'Ces objectifs arrivent' : 'Cet objectif arrive') + ' à sa date. Est-ce que c’est fait ?</p>';
+    if (P.length > 1) h = h.replace('à sa date', 'à leur date');
+    P.slice(0, max || 999).forEach(function(p) {
+      var o = p.o, j = objEcart(auj, o.due), a = jsAttr(p.t) + ',' + jsAttr(p.g.id) + ',' + jsAttr(p.b ? p.b.id : '') + ',' + jsAttr(o.id), t = String(p.t === 'g' ? o.final || '' : o.text || '').trim();
+      h += '<div class="obj-pt"><div class="obj-pt-t">' + esc(t || 'Objectif à écrire') + '</div><div class="obj-pt-d">' + N[p.t] + ' · ' + esc(objDateTxt(o.due, true)) + (j > 1 ? ', dans ' + j + ' jours' : j === 1 ? ', c’est demain' : j === 0 ? ', c’est aujourd’hui' : j === -1 ? ', c’était hier' : ', il y a ' + (-j) + ' jours') + '</div>';
+      if (OBJ_PAS[o.id]) h += '<p class="card-sub" style="margin:0 0 8px;">Pas grave, ça arrive. Tu gardes cette date, ou tu en choisis une autre ?</p><div class="btn-row"><button class="btn ghost sm" onclick="objPointGarder(' + a + ')">Garder la date</button><input type="date" id="obj-pt-' + o.id + '" aria-label="Nouvelle date limite" min="' + auj + '"><button class="btn sm" onclick="objPointDate(' + a + ')">Changer la date</button></div>';
+      else h += '<div class="btn-row"><button class="btn sm" onclick="objPointFait(' + a + ')">✓ C’est fait</button><button class="btn ghost sm" onclick="objPointPas(' + jsAttr(o.id) + ')">Pas encore</button></div>';
+      h += '</div>';
+    });
+    if (max && P.length > max) h += '<div class="btn-row"><button class="btn ghost sm" onclick="showView(\'objectifs\',null)">Voir les ' + (P.length - max) + ' autres</button></div>';
+    return h + '</div>';
+  }
+  function objDueSet(el, lvl, gid, bid, xid) {
+    var d = el.value; if (d && !objDateOk(d)) return; // année en cours de frappe
+    var list = getObjectifsList(), o = objSmObj(list, lvl, gid, bid, xid); if (!o || (o.due || '') === d) return;
+    if (d) o.due = d; else delete o.due;
+    delete o.dueVu; saveObjectifsList(list);
+    try { // on ne redessine que l'arbre : le champ garde la main
+      var z = document.querySelector('#view-objectifs .ot-scroll'), g = list.filter(function(x) { return x.id === OBJ_TAB; })[0]; if (z && g) { z.outerHTML = objTreeChart(g); objTreeFit(); }
+      var x = document.getElementById('obj-duex-' + xid); if (x) x.style.display = d ? '' : 'none';
+    } catch (e) {}
+  }
+  function objDueVider(lvl, gid, bid, xid) { var i = document.getElementById('obj-due-' + xid); if (!i) return; i.value = ''; objDueSet(i, lvl, gid, bid, xid); }
+  function objFaitToggle(lvl, gid, bid, xid) { var v = false; objPointMaj(lvl, gid, bid, xid, function(o) { if (o.fait) delete o.fait; else o.fait = v = true; }); if (v) mhToast('🎉 Bravo, objectif atteint !'); }
+  function objDueHtml(lvl, args, o) {
+    var h = '<div class="obj-due-box"><label for="obj-due-' + o.id + '">📅 Date limite</label><input type="date" id="obj-due-' + o.id + '" value="' + (objDateOk(o.due) ? o.due : '') + '" onchange="objDueSet(this,' + args + ')"><button type="button" class="action-del" id="obj-duex-' + o.id + '" title="Enlever la date" aria-label="Enlever la date"' + (objDateOk(o.due) ? '' : ' style="display:none"') + ' onclick="objDueVider(' + args + ')">✕</button>';
+    if (lvl !== 'sb' && (o.fait || !o.achieved)) h += '<button type="button" class="btn ' + (o.fait ? '' : 'ghost ') + 'sm" onclick="objFaitToggle(' + args + ')">' + (o.fait ? '✓ Objectif atteint · annuler' : '✓ J\'ai atteint cet objectif') + '</button>';
+    return h + '</div>';
+  }
   // ── Paliers en cascade : quand tous les objectifs à très court terme rattachés à un objectif de 3-6 mois sont atteints,
   //    celui-ci est atteint ; quand tous les 3-6 mois (et objectifs libres) d'un moyen terme le sont, le moyen terme l'est ;
   //    quand tous les moyens termes le sont, l'objectif long terme l'est. Rien à cocher à la main : tout se déduit.
   function objCascade(list) {
     var news = [], today = new Date().toISOString().slice(0, 10);
     function lvl(o, done, level, g) {
+      if (o.fait) done = true; // « C'est fait » déclaré à la main, même si tout n'est pas coché en dessous
       if (done && !o.achieved) { o.achieved = true; o.achievedAt = today; news.push({ level: level, id: o.id, gid: g.id, text: o.text || o.final || '' }); }
       else if (!done && o.achieved) { o.achieved = false; o.achievedAt = ''; }
     }
@@ -8713,7 +8798,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var n = objSmarterCount(o);
     var a = Array.isArray(o.smarter) ? o.smarter : [];
     var args = jsAttr(lvl) + ',' + jsAttr(g.id) + ',' + jsAttr(b ? b.id : '') + ',' + jsAttr(o.id);
-    var h = '<details class="obj-smarter"' + (objSmarterOpen[o.id] ? ' open' : '') + ' ontoggle="objSmarterOpen[' + jsAttr(o.id) + ']=this.open;">';
+    var h = objDueHtml(lvl, args, o) + '<details class="obj-smarter"' + (objSmarterOpen[o.id] ? ' open' : '') + ' ontoggle="objSmarterOpen[' + jsAttr(o.id) + ']=this.open;">';
     h += '<summary>🎯 Détailler mon objectif SMARTER <span class="obj-smc' + (n === OBJ_SMARTER.length ? ' full' : '') + '" id="obj-smc-' + o.id + '">' + n + '/' + OBJ_SMARTER.length + '</span></summary>';
     h += '<div class="obj-smarter-body">';
     OBJ_SMARTER.forEach(function(L, i) {
@@ -9014,6 +9099,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     return '<div class="ot-cell"><button type="button" class="ot-node ot-' + t + (on ? ' sel' : '') + (o.achieved ? ' done' : '') + (extraCls ? ' ' + extraCls : '') + '" onclick="objTreeSel(' + jsAttr(t) + ',' + jsAttr(o.id) + ')">'
       + '<span class="ot-lab">' + label + '</span>'
       + '<span class="ot-txt' + (String(text || '').trim() ? '' : ' empty') + '">' + (String(text || '').trim() ? esc(objShort(text, 90)) : 'À écrire…') + '</span>'
+      + objDueTag(o, 'ot-due')
       + (o.achieved ? '<span class="ot-meta ok">✓ atteint</span>' : (meta ? '<span class="ot-meta">' + meta + '</span>' : ''))
       + '</button>' + (plus ? '<button type="button" class="ot-plus" title="' + esc(plus[0]) + '" aria-label="' + esc(plus[0]) + '" onclick="' + plus[1] + '">＋</button>' : '') + '</div>';
   }
@@ -9215,6 +9301,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     var t = otTextOf(n.d);
     n.lvl = lvl;
     if (lvl === 1) { n.d.final = t; delete n.d.text; } else { n.d.text = t; delete n.d.final; }
+    if (lvl === 5 && n.d.fait) { n.d.achieved = true; delete n.d.fait; }
     if (lvl === 5 && !Array.isArray(n.d.actions)) n.d.actions = [];
     delete n.keepCourt;
   }
@@ -9383,6 +9470,7 @@ function getJourDailyAll() { return getJSON(JOUR_DAILY_KEY, {}); }
     out += '<div class="section-head"><h2><span class="h3-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg></span> Mes objectifs</h2></div>';
     out += sharePrefsToggleHtml('objectifs', 'renderObjectifs');
     out += '<p class="intro-text">Comme un arbre 🌳 : la cime, c\'est ton objectif à long terme (dans 2, 3 ou 5 ans). Les branches sont tes objectifs à moyen terme (6 à 12 mois), puis à court terme (3 à 6 mois), puis, si tu veux, une étape à 1 à 2 mois, puis à très court terme (les 15 prochains jours, ceux de ton arbre de croissance) — avec, au bout, les actions du quotidien qui te font grandir.</p>';
+    out += objPointHtml(list);
     out += objHistoHtml(list);
     if (!list.length) {
       out += '<div class="card"><p class="card-sub">Tu n\'as pas encore d\'objectif — commence par en planter un 🌱 (tu peux aussi partir d\'un grand rêve, depuis <a href="#" onclick="showView(\'reves\',null);return false;" style="color:var(--brand);font-weight:700;">🌙 Rêves</a>).</p></div>';
